@@ -1,0 +1,13 @@
+# 로컬 개발용. DB는 Supabase를 사용한다.
+services:
+  client:
+    build: { context: ., dockerfile: apps/backend/Dockerfile, args: { TARGET: client } }
+    env_file: apps/backend/.env
+    ports: ['4000:4000']
+  admin:
+    build: { context: ., dockerfile: apps/backend/Dockerfile, args: { TARGET: admin } }
+    env_file: apps/backend/.env
+    ports: ['4001:4001']
+  frontend:
+    build: { context: ., dockerfile: apps/frontend/Dockerfile }
+    ports: ['3000:3000']

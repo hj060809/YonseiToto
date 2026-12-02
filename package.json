@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev:frontend": "pnpm --filter frontend dev",
+    "codegen": "pnpm --filter frontend generate"
+  }
+}
