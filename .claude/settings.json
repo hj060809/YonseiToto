@@ -1,5 +1,6 @@
 {
   "enabledPlugins": {
-    "caveman@caveman": true
+    "caveman@caveman": true,
+    "frontend-design@anthropic-plugin-directory": true
   }
 }

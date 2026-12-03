@@ -1,1 +1,55 @@
 @import "tailwindcss";
+
+@theme {
+  --color-navy: #003876;
+  --color-ink: #1c2433;
+  --color-muted: #5b6475;
+  --color-line: #e5e9f0;
+  --color-blue: #4a8fe0;
+  --color-sky: #dce8f7;
+  --color-lime: #c8e86b;
+  --font-sans: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: #ffffff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  word-break: keep-all;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-navy);
+  outline-offset: 3px;
+}
+
+/* 시간표 블록: 차례로 채워진 뒤 유지, 10s마다 다시 */
+@keyframes block-in {
+  0% { opacity: 0; transform: translateY(-6px); }
+  4%, 88% { opacity: 1; transform: translateY(0); }
+  94%, 100% { opacity: 0; transform: translateY(0); }
+}
+
+/* 마일리지 자 구간: 시간표 블록과 같은 박자로 왼쪽부터 채움 */
+@keyframes seg-in {
+  0% { transform: scaleX(0); }
+  4%, 88% { transform: scaleX(1); }
+  94%, 100% { transform: scaleX(1); opacity: 0; }
+}
+
+.animate-block-in { animation: block-in 10s ease-out infinite both; }
+.animate-seg-in { animation: seg-in 10s ease-out infinite both; transform-origin: left; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-block-in,
+  .animate-seg-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

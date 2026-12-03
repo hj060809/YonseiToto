@@ -1,0 +1,1 @@
+MAX_PER_COURSE = 36

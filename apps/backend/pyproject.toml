@@ -1,8 +1,12 @@
 [project]
 name = "backend"
 version = "0.1.0"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
+  # bet: 저장한 모델(joblib)은 같은 numpy·scikit-learn 버전에서만 확실히 열리므로 고정한다
+  "numpy==2.4.3",
+  "scikit-learn==1.8.0",
+  "joblib>=1.5",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.32",
   "strawberry-graphql[fastapi,cli]>=0.250",
