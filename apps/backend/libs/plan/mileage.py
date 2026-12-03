@@ -1,0 +1,255 @@
+"""6단계: 확정한 시간표의 과목에 마일리지를 나눈다 (engine/bet 의 SOTA 모델).
+
+    warm       서버를 켤 때 모델과 과거 기록을 미리 불러 둔다 (처음 요청이 오래 걸리지 않게)
+    plan       과목별 추천 마일리지, 합격 확률, 합격 확률 곡선 (1~36점)
+    save       학생이 고친 마일리지를 시간표(semester_timetables.sections 의 "mileage")에 저장
+
+모델·과거 기록은 한 번만 불러 모든 요청이 같은 객체를 쓴다 (bet/SERVICE_INPUT.md).
+모델 계산은 잠금 하나로 차례로 처리한다.
+
+이번 학기 개설 정보(정원, 마일리지 상한 등)는 아직 모으지 않아서
+과거 기록의 마지막 학기 개설 정보를 이번 학기 것으로 쓴다. 시간표의 분반도 그 학기에서 왔다.
+"""
+
+import asyncio
+import logging
+import math
+import threading
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+import libs.plan.engine  # noqa: F401  engine 폴더를 import 경로에 넣는다
+from libs.auth.semester import ratio
+from libs.catalog.graduation import find_graduation_credits
+from libs.db.models import SemesterCourse, SemesterPreference, SemesterStatus, User
+from libs.exceptions import BusinessException
+from libs.plan import courses as plan
+from libs.plan import draft as drafts
+
+log = logging.getLogger(__name__)
+
+MAX_PER_COURSE = 36
+# 과목 출처 → 중요도. 4단계에서 "골고루 붙기"를 고르면 제곱근으로 차이를 줄인다
+WEIGHTS = {
+    "required": 4.0,
+    "wanted": 2.0,
+    "area": 1.5,
+    "manual": 1.5,
+    "optional": 1.0,
+    "filler": 1.0,
+}
+
+
+@dataclass
+class _Loaded:
+    model: object  # bet.Distributor
+    history: list
+    # (학정 번호, 분반) → bet Course (마지막 학기 개설 정보)
+    upcoming: dict
+
+
+_lock = threading.Lock()
+_loaded: _Loaded | None = None
+
+
+def _load() -> _Loaded:
+    global _loaded
+    with _lock:
+        if _loaded is None:
+            import bet
+            from bet.data.loader import load
+
+            history = load()
+            model = bet.sota_model()
+            last = history[-1].courses if history else []
+            _loaded = _Loaded(model, history, {(c.course_code, c.division): c for c in last})
+            log.info("bet 모델을 불러왔다: %s, 과거 %d학기", model.name, len(history))
+        return _loaded
+
+
+def warm() -> None:
+    """뒤에서 미리 불러 둔다. 실패해도 서버는 켠다 (요청할 때 다시 시도)."""
+
+    def run():
+        try:
+            _load()
+        except Exception:
+            log.exception("bet 모델을 미리 불러오지 못했다")
+
+    threading.Thread(target=run, name="bet-warm", daemon=True).start()
+
+
+@dataclass
+class Row:
+    course_code_id: int
+    division: int
+    title: str
+    credits: int
+    source: str
+    times: list
+    cap: int
+    weight: float
+    is_in_major: bool
+    is_first: bool
+    recommended: int
+    curve: list[float]
+    # 저장한 마일리지. 저장한 적이 없으면 None
+    saved: int | None
+
+
+@dataclass
+class Plan:
+    budget: int
+    rows: list[Row]
+    # 동점 조건 중 모르는 값을 기준 학생 값으로 채웠는가
+    standard_used: list[str]
+    # 이번 학기 개설 정보를 찾지 못해 뺀 과목
+    missing: list[str]
+
+
+def _compute(student, keys: list[tuple[int, int]]):
+    """(곡선, 추천 마일리지, 과목 상한). 곡선은 한 번만 예측하고 그 곡선으로 배분한다
+    (Distributor.bet 은 곡선을 다시 예측하므로 화면의 곡선과 추천이 어긋날 수 있다)."""
+    loaded = _load()
+    upcoming = list(loaded.upcoming.values())
+    caps = [int(loaded.upcoming[k].maxMileage) for k in keys]
+    with _lock:
+        model = loaded.model
+        curves = model.curves(student, upcoming, loaded.history)
+        bids = model.allocator.allocate(
+            curves, [c.weight for c in student.choices], caps, student.budget
+        )
+    return curves, bids, caps
+
+
+async def _student_parts(db: AsyncSession, user: User):
+    number = plan.current_semester_number()
+    status = await db.get(SemesterStatus, (user.id, number))
+    if status is None or user.profile is None:
+        raise BusinessException("이번 학기 정보를 먼저 저장해 주세요.", "NO_SEMESTER_STATUS")
+    pref = await db.get(SemesterPreference, (user.id, number))
+    retakes = set(
+        (
+            await db.scalars(
+                select(SemesterCourse.course_code_id).where(
+                    SemesterCourse.user_id == user.id,
+                    SemesterCourse.semester == number,
+                    SemesterCourse.is_retake.is_(True),
+                )
+            )
+        ).all()
+    )
+    profile = user.profile
+    graduation = await find_graduation_credits(db, profile.department_id, profile.admission_year)
+    mine = set(await plan.my_offering_ids(db, user))
+    return status, pref, retakes, mine, ratio(status.earned_credits, graduation.credits)
+
+
+async def plan_for(db: AsyncSession, user: User) -> Plan:
+    from bet.dataset import (
+        STANDARD_COMPLETION_RATE,
+        STANDARD_EARNED_RATE,
+        Choice,
+        Student,
+    )
+
+    row = await drafts.load(db, user)
+    if row is None or not row.confirmed:
+        raise BusinessException("먼저 시간표를 확정해 주세요.", "NO_CONFIRMED_TIMETABLE")
+    entries = drafts.entries_of(row)
+    saved = {(e["course_code_id"], e["division"]): e.get("mileage") for e in row.sections}
+    shown = await drafts.details(db, entries)
+    status, pref, retakes, mine, completion = await _student_parts(db, user)
+    loaded = await asyncio.to_thread(_load)
+
+    present = [s for s in shown if s.section.key in loaded.upcoming]
+    missing = [s.title for s in shown if s.section.key not in loaded.upcoming]
+    if not present:
+        raise BusinessException("마일리지를 계산할 수 있는 과목이 없어요.", "NO_MILEAGE_COURSES")
+
+    balanced = bool(pref and pref.allocation == "balanced")
+    weights = [
+        math.sqrt(WEIGHTS.get(s.entry.source, 1.0))
+        if balanced
+        else WEIGHTS.get(s.entry.source, 1.0)
+        for s in present
+    ]
+    in_major = [loaded.upcoming[s.section.key].departure in mine for s in present]
+    first = [s.section.course_code not in retakes for s in present]
+    choices = [
+        Choice(s.section.course_code, s.section.division, m, w, f)
+        for s, m, w, f in zip(present, in_major, weights, first, strict=True)
+    ]
+    earned = ratio(status.prev_earned_credits, status.prev_allowed_credits)
+    standard_used = []
+    if completion is None:
+        standard_used.append("총 이수 비율")
+    if earned is None:
+        standard_used.append("직전 학기 이수 비율")
+    budget = user.profile.mileage_budget
+    student = Student(
+        grade=status.grade,
+        budget=budget,
+        choices=choices,
+        requested=len(choices),
+        isGraduate=bool(status.is_graduate),
+        creditCompletionRate=completion if completion is not None else STANDARD_COMPLETION_RATE,
+        earnedBefPerAllowed=earned if earned is not None else STANDARD_EARNED_RATE,
+    )
+    keys = [s.section.key for s in present]
+    curves, bids, caps = await asyncio.to_thread(_compute, student, keys)
+
+    return Plan(
+        budget=budget,
+        rows=[
+            Row(
+                course_code_id=s.section.course_code,
+                division=s.section.division,
+                title=s.title,
+                credits=s.section.credits,
+                source=s.entry.source,
+                times=list(s.section.times),
+                cap=caps[i],
+                weight=weights[i],
+                is_in_major=in_major[i],
+                is_first=first[i],
+                recommended=int(bids[i]),
+                curve=[round(float(p), 4) for p in curves[i]],
+                saved=saved.get(s.section.key),
+            )
+            for i, s in enumerate(present)
+        ],
+        standard_used=standard_used,
+        missing=missing,
+    )
+
+
+async def save(db: AsyncSession, user: User, bids: dict[tuple[int, int], int]) -> None:
+    row = await drafts.load(db, user)
+    if row is None or not row.confirmed:
+        raise BusinessException("먼저 시간표를 확정해 주세요.", "NO_CONFIRMED_TIMETABLE")
+    keys = {(e["course_code_id"], e["division"]) for e in row.sections}
+    if not set(bids) <= keys:
+        raise BusinessException("시간표에 없는 과목이 있어요.", "UNKNOWN_SECTION")
+    loaded = await asyncio.to_thread(_load)
+    budget = user.profile.mileage_budget if user.profile else 0
+    for key, m in bids.items():
+        course = loaded.upcoming.get(key)
+        cap = int(course.maxMileage) if course else MAX_PER_COURSE
+        if not 0 <= m <= cap:
+            raise BusinessException(f"한 과목에 0~{cap}점을 걸 수 있어요.", "INVALID_MILEAGE")
+    if sum(bids.values()) > budget:
+        raise BusinessException(f"마일리지는 모두 합쳐 {budget}점까지예요.", "OVER_BUDGET")
+    if sum(1 for m in bids.values() if m >= MAX_PER_COURSE) > 1:
+        raise BusinessException(
+            f"{MAX_PER_COURSE}점은 한 과목에만 걸 수 있어요.", "TOO_MANY_MAX_BIDS"
+        )
+    row.sections = [
+        {**e, "mileage": bids[(e["course_code_id"], e["division"])]}
+        if (e["course_code_id"], e["division"]) in bids
+        else e
+        for e in row.sections
+    ]
+    await db.flush()

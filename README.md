@@ -93,6 +93,10 @@ apps/
     apps/client/           학생용 API (:4000/graphql)
     apps/admin/            관리자 API (:4001/graphql), 시작 시 마이그레이션
     libs/                  config, db, graphql, exceptions
+    libs/catalog/          단과대학, 학과, 마일리지 총량 기준 (seed.py 가 원본)
+    libs/db/models/        DB 표 (단과대학, 학과, 과거 신청 기록)
+    data/yonpick.db        로컬 SQLite DB. 과거 신청 기록의 원본이라 git 에 넣는다
+    engine/                시간표, 마일리지 배분 엔진. 같은 DB 를 읽는다
     alembic/               마이그레이션
     schema.graphql         client 스키마 (프론트 codegen 입력)
   frontend/                Next.js, Apollo Client, GraphQL Codegen
@@ -102,18 +106,24 @@ apps/
 
 ## 실행
 
-```sh
-# backend
-cd apps/backend
-cp .env.example .env
-uv sync
-uv run uvicorn apps.client.main:app --port 4000
-uv run uvicorn apps.admin.main:app --port 4001
-uv run strawberry export-schema apps.client.schema:schema > schema.graphql
+[uv](https://docs.astral.sh/uv/)와 pnpm이 필요하다. 명령은 저장소 최상위에서 실행한다.
 
-# frontend
+```sh
 pnpm install
 cp apps/frontend/.env.example apps/frontend/.env.local
-pnpm codegen
-pnpm dev:frontend
+
+# DB: 마이그레이션을 적용하고 단과대학, 학과, 마일리지 총량 기준을 채운다
+pnpm db:setup
+
+pnpm dev:backend      # 학생용 API :4000/graphql
+pnpm dev:admin        # 관리자 API :4001/graphql
+pnpm dev:frontend     # :3000
+
+pnpm gen              # 백엔드 스키마를 내보내고 프론트 타입을 다시 만든다
+pnpm lint:backend
 ```
+
+DB는 기본으로 `apps/backend/data/yonpick.db`(SQLite)를 쓴다.
+과거 신청 기록은 이 파일에만 있다. 지우지 않는다.
+Supabase로 옮길 때는 `apps/backend/.env`에 `DATABASE_URL`, `DIRECT_URL`을 적고 `pnpm db:migrate`, `pnpm db:push` 순서로 돌린다.
+표 구조를 바꾸면 `pnpm db:revision "바꾼 내용"`으로 마이그레이션을 만든다.

@@ -14,5 +14,6 @@ __pycache__/
 .DS_Store
 next-env.d.ts
 
-# bet: 학습한 모델 파일 (bet 을 옮겨도 맞도록 위치 무관). 데이터 DB(bet/data/*.db)는 git 에 넣는다
+# bet: 학습한 모델 파일 (bet 을 옮겨도 맞도록 위치 무관). 데이터 DB(apps/backend/data/yonpick.db)는 git 에 넣는다
 **/bet/pretrained/*.joblib
+

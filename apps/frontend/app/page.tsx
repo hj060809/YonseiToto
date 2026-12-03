@@ -1,10 +1,10 @@
-import Link from 'next/link'
+import Image from 'next/image'
 import { Footer } from '@/components/Footer'
 import { MileageRuler } from '@/components/MileageRuler'
 import { Navbar } from '@/components/Navbar'
 import { ProbabilityCurve } from '@/components/ProbabilityCurve'
 import { TimetableAnimation } from '@/components/TimetableAnimation'
-import { START_HREF } from '@/libs/routes'
+import { StartLink } from '@/components/StartLink'
 
 // 가운데 콘텐츠 폭. 네비바만 화면 끝까지 쓴다
 const PAGE_X = 'px-5 md:px-10'
@@ -92,12 +92,11 @@ export default function Home() {
               <p className="mt-6 max-w-[26rem] text-[16px] leading-[1.7] text-muted md:text-[17px]">
                 취향에 맞춘 시간표 여러 안과, 안마다 마일리지를 어떻게 나눠 걸지 함께 추천해요.
               </p>
-              <Link
-                href={START_HREF}
+              <StartLink
                 className="mt-10 inline-block rounded-full bg-navy px-8 py-3.5 text-[16px] font-semibold text-white transition-colors hover:bg-[#002a5a]"
               >
                 Get Start
-              </Link>
+              </StartLink>
             </div>
 
             <TimetableAnimation />
@@ -233,17 +232,23 @@ export default function Home() {
           <div className={WRAP}>
           <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-end">
             <div>
-              <p className="text-[64px] font-extrabold leading-none tracking-[-0.05em] md:text-[96px]">
+              <p className="flex items-center gap-4 text-[64px] font-extrabold leading-none tracking-[-0.05em] md:gap-6 md:text-[96px]">
+                <Image
+                  src="/logo_mark_white.png"
+                  alt=""
+                  width={329}
+                  height={192}
+                  className="h-[52px] w-auto md:h-[78px]"
+                />
                 연픽
               </p>
               <p className="mt-4 text-[17px] text-white/75">다음 학기 시간표, 여기서 시작해요.</p>
             </div>
-            <Link
-              href={START_HREF}
+            <StartLink
               className="rounded-full bg-white px-8 py-3.5 text-[16px] font-semibold text-navy transition-colors hover:bg-sky"
             >
               Get Start
-            </Link>
+            </StartLink>
           </div>
           </div>
         </section>

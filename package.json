@@ -3,6 +3,16 @@
   "packageManager": "pnpm@9.15.0",
   "scripts": {
     "dev:frontend": "pnpm --filter frontend dev",
-    "codegen": "pnpm --filter frontend generate"
+    "codegen": "pnpm --filter frontend generate",
+    "dev:backend": "uv run --directory apps/backend uvicorn apps.client.main:app --reload --port 4000",
+    "dev:admin": "uv run --directory apps/backend uvicorn apps.admin.main:app --reload --port 4001",
+    "db:migrate": "uv run --directory apps/backend alembic upgrade head",
+    "db:revision": "uv run --directory apps/backend alembic revision --autogenerate -m",
+    "db:load:catalog": "uv run --directory apps/backend python -m libs.catalog.load",
+    "db:setup": "pnpm db:migrate && pnpm db:load:catalog",
+    "db:push": "uv run --directory apps/backend python -m libs.db.push",
+    "schema": "uv run --directory apps/backend strawberry export-schema apps.client.schema:schema --output schema.graphql",
+    "gen": "pnpm schema && pnpm codegen",
+    "lint:backend": "uv run --directory apps/backend ruff check . && uv run --directory apps/backend ruff format --check ."
   }
 }

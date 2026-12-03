@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { LOGIN_HREF, START_HREF } from '@/libs/routes'
+import { AccountButton } from '@/components/AccountButton'
+import { StartLink } from '@/components/StartLink'
 
 const NAV_ITEMS = [
   { label: '사용 순서', href: '/#how' },
@@ -18,22 +19,13 @@ function SearchIcon() {
   )
 }
 
-function UserIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" strokeLinecap="round" />
-    </svg>
-  )
-}
-
 export function Navbar() {
   return (
     <header className="sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur-sm">
       <div className="flex h-16 items-center justify-between px-5 md:px-10">
         <div className="flex items-center gap-12">
           <Link href="/" className="flex items-center gap-2">
-            <Image src="/logo.svg" alt="" width={28} height={28} priority />
+            <Image src="/logo_mark.png" alt="" width={41} height={24} priority />
             <span className="text-[19px] font-bold tracking-tight text-navy">연픽</span>
           </Link>
 
@@ -58,19 +50,12 @@ export function Navbar() {
           >
             <SearchIcon />
           </button>
-          <Link
-            href={LOGIN_HREF}
-            aria-label="로그인"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-ink transition-colors hover:bg-sky"
-          >
-            <UserIcon />
-          </Link>
-          <Link
-            href={START_HREF}
+          <AccountButton />
+          <StartLink
             className="ml-2 hidden rounded-full bg-navy px-5 py-2 text-[14px] font-semibold text-white transition-colors hover:bg-[#002a5a] sm:block"
           >
             시간표 만들기
-          </Link>
+          </StartLink>
         </div>
       </div>
     </header>

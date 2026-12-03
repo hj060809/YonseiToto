@@ -11,6 +11,7 @@ dependencies = [
   "uvicorn[standard]>=0.32",
   "strawberry-graphql[fastapi,cli]>=0.250",
   "sqlalchemy[asyncio]>=2.0",
+  "aiosqlite>=0.20",
   "asyncpg>=0.30",
   "psycopg[binary]>=3.2",
   "alembic>=1.14",
@@ -22,6 +23,8 @@ dev = ["ruff>=0.8", "pytest>=8"]
 
 [tool.ruff]
 line-length = 100
+# 자동 생성 파일과 엔진(따로 관리)은 검사하지 않는다
+extend-exclude = ["alembic/versions", "engine"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
@@ -31,3 +34,7 @@ extend-immutable-calls = ["fastapi.Depends"]
 
 [tool.ruff.lint.isort]
 known-third-party = ["alembic"]
+
+[tool.ruff.lint.per-file-ignores]
+# 데이터 표라 한 줄에 한 항목을 둔다
+"libs/catalog/seed.py" = ["E501"]

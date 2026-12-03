@@ -1,4 +1,322 @@
-# strawberry export-schema apps.client.schema:schema > schema.graphql
+type AreaChoice {
+  area: String!
+  count: Int!
+}
+
+input AreaChoiceInput {
+  area: String!
+  count: Int!
+}
+
+type AreaOption {
+  name: String!
+  label: String!
+  courseCount: Int!
+  isMajor: Boolean!
+}
+
+type College {
+  id: String!
+  name: String!
+  departments: [Department!]!
+}
+
+input CourseChoiceInput {
+  courseCodeId: Int!
+  title: String!
+  level: String!
+  isRetake: Boolean! = false
+}
+
+type CourseOption {
+  courseCodeId: Int!
+  code: String!
+  title: String!
+  credits: Int!
+  classification: String!
+  departmentName: String
+  isMyMajor: Boolean!
+}
+
+type CoursePlan {
+  year: Int!
+  term: Int!
+  hasStatus: Boolean!
+  listYear: Int
+  listTerm: Int
+  maxCredits: Int!
+  selected: [SelectedCourse!]!
+  suggestions: [CourseOption!]!
+  areas: [AreaOption!]!
+  selectedAreas: [AreaChoice!]!
+}
+
+type CurrentSemester {
+  year: Int!
+  term: Int!
+  status: SemesterStatus
+  graduationCredits: Int
+  graduationReason: String!
+  profileGrade: Int
+}
+
+type Department {
+  id: String!
+  name: String!
+  collegeId: String!
+  engineDepartmentId: Int
+}
+
+input DraftSectionInput {
+  courseCodeId: Int!
+  division: Int!
+  source: String! = "manual"
+}
+
+"""
+The `JSON` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf).
+"""
+scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
+
+type Me {
+  email: String!
+  profile: Profile
+}
+
+type MileageBudget {
+  budget: Int
+  reason: String!
+  source: String
+}
+
+type MileageCourse {
+  courseCodeId: Int!
+  division: Int!
+  title: String!
+  credits: Int!
+  source: String!
+  times: [TimeSlot!]!
+  cap: Int!
+  weight: Float!
+  isInMajor: Boolean!
+  isFirst: Boolean!
+  recommended: Int!
+  curve: [Float!]!
+  saved: Int
+}
+
+input MileageInput {
+  courseCodeId: Int!
+  division: Int!
+  mileage: Int!
+}
+
+type MileagePlan {
+  budget: Int!
+  maxPerCourse: Int!
+  courses: [MileageCourse!]!
+  standardUsed: [String!]!
+  missing: [String!]!
+}
+
+type Mutation {
+  """계정을 만들고 바로 로그인한다 (메일 인증은 아직 없음)"""
+  signUp(input: SignUpInput!): Me!
+
+  """이메일로 로그인한다 (메일 인증은 아직 없음)"""
+  logIn(emailId: String!): Me!
+
+  """이번 학기 정보를 저장한다. 학년 말고는 비워도 된다"""
+  saveSemesterStatus(input: SemesterStatusInput!): SemesterStatus!
+
+  """2단계에서 고른 과목, 영역, 최대 학점을 저장한다"""
+  saveCoursePlan(courses: [CourseChoiceInput!]!, maxCredits: Int!, areas: [AreaChoiceInput!] = null): Boolean!
+
+  """3단계에서 고른 시간 조건을 저장한다"""
+  saveTimePlan(input: TimePlanInput!): Boolean!
+
+  """4단계에서 정한 중요한 순서와 배분 방식을 저장한다"""
+  savePriorityPlan(priorities: [String!]!, allocation: String!, anchor: String = null): Boolean!
+
+  """저장한 1~4단계 입력으로 시간표 엔진의 요청을 만들고 점검한다"""
+  prepareTimetable: TimetablePrep!
+
+  """고치는 시간표를 저장한다. confirm 이면 마일리지 배분 단계로 넘긴다"""
+  saveTimetableDraft(sections: [DraftSectionInput!]!, candidate: Int = null, confirm: Boolean! = false): TimetableDraft!
+
+  """6단계에서 고친 과목별 마일리지를 저장한다"""
+  saveMileage(bids: [MileageInput!]!): Boolean!
+
+  """로그아웃한다"""
+  logOut: Boolean!
+}
+
+type PriorityPlan {
+  year: Int!
+  term: Int!
+  hasStatus: Boolean!
+  fromPrevious: Boolean!
+  priorities: [String!]!
+  allocation: String!
+  anchor: String
+}
+
+type Profile {
+  department: Department!
+  admissionYear: Int!
+  grade: Int!
+  mileageBudget: Int!
+  mileageBudgetEdited: Boolean!
+  doubleMajors: [Department!]!
+  minors: [Department!]!
+}
+
 type Query {
   health: String!
+
+  """단과대학과 그 안의 학과. 수강편람 순서"""
+  colleges: [College!]!
+
+  """학과, 학번(입학 연도), 학년으로 찾은 마일리지 총량"""
+  mileageBudget(departmentId: String!, admissionYear: Int!, grade: Int!): MileageBudget
+
+  """로그인한 학생. 로그인하지 않았으면 null"""
+  me: Me
+
+  """2단계 화면에 필요한 값. 로그인해야 한다"""
+  coursePlan: CoursePlan!
+
+  """4단계 화면에 필요한 값. 로그인해야 한다"""
+  priorityPlan: PriorityPlan!
+
+  """3단계 화면에 필요한 값. 로그인해야 한다"""
+  timePlan: TimePlan!
+
+  """과목 이름이나 학정 번호로 찾는다 (두 글자 이상). 로그인해야 한다"""
+  searchCourses(query: String!): [CourseOption!]!
+
+  """후보에서 골라 고치는 중인 시간표. 로그인해야 한다"""
+  timetableDraft: TimetableDraft!
+
+  """확정한 시간표의 마일리지 추천과 합격 확률 곡선 (bet SOTA). 로그인해야 한다"""
+  mileagePlan: MileagePlan!
+
+  """한 과목의 분반과 강의 시간. 로그인해야 한다"""
+  courseSections(courseCodeId: Int!): [TimetableCourse!]!
+
+  """다음에 수강신청할 학기와 그 학기에 적은 정보. 로그인해야 한다"""
+  currentSemester: CurrentSemester!
+}
+
+type ScorePart {
+  name: String!
+  value: Float!
+}
+
+type SelectedCourse {
+  course: CourseOption!
+  level: String!
+  isRetake: Boolean!
+}
+
+type SemesterStatus {
+  grade: Int!
+  isGraduate: Boolean
+  earnedCredits: Int
+  prevEarnedCredits: Int
+  prevAllowedCredits: Int
+  creditCompletionRate: Float
+  earnedBefPerAllowed: Float
+}
+
+input SemesterStatusInput {
+  grade: Int!
+  isGraduate: Boolean = null
+  earnedCredits: Int = null
+  prevEarnedCredits: Int = null
+  prevAllowedCredits: Int = null
+}
+
+input SignUpInput {
+  emailId: String!
+  departmentId: String!
+  admissionYear: Int!
+  grade: Int!
+  mileageBudget: Int!
+  doubleMajorIds: [String!]! = []
+  minorIds: [String!]! = []
+}
+
+type TimePlan {
+  year: Int!
+  term: Int!
+  hasStatus: Boolean!
+  fromPrevious: Boolean!
+  slots: [TimeSlot!]!
+  freeDays: [Int!]!
+  keepMealTime: Boolean!
+  maxClassesPerDay: Int
+  maxConsecutive: Int
+}
+
+input TimePlanInput {
+  slots: [TimeSlotInput!]!
+  freeDays: [Int!]!
+  keepMealTime: Boolean! = false
+  maxClassesPerDay: Int = null
+  maxConsecutive: Int = null
+}
+
+type TimeSlot {
+  day: Int!
+  period: Int!
+  kind: String!
+}
+
+input TimeSlotInput {
+  day: Int!
+  period: Int!
+  kind: String!
+}
+
+type TimetableCandidate {
+  score: Float!
+  credits: Int!
+  courses: [TimetableCourse!]!
+  parts: [ScorePart!]!
+  penalties: [String!]!
+}
+
+type TimetableCourse {
+  courseCodeId: Int!
+  division: Int!
+  title: String!
+  credits: Int!
+  times: [TimeSlot!]!
+  building: Int
+  fakeTime: Boolean!
+  source: String!
+}
+
+type TimetableDraft {
+  year: Int!
+  term: Int!
+  exists: Boolean!
+  courses: [TimetableCourse!]!
+  candidate: Int
+  confirmed: Boolean!
+  credits: Int!
+  maxCredits: Int!
+  fake: Boolean!
+}
+
+type TimetablePrep {
+  ready: Boolean!
+  problems: [String!]!
+  notices: [String!]!
+  summary: [String!]!
+  request: JSON!
+  candidates: [TimetableCandidate!]!
+  searchReason: String
+  fake: Boolean!
 }

@@ -1,4 +1,22 @@
-// 인증(Supabase Auth)을 붙이기 전까지는 항상 비로그인 상태로 본다.
-// 붙인 뒤에는 로그인 상태면 시간표 만들기 첫 단계로 보낸다.
 export const LOGIN_HREF = '/login'
-export const START_HREF = LOGIN_HREF
+// 시간표 만들기 첫 단계: 이번 학기 정보
+export const SEMESTER_HREF = '/semester'
+// 2단계: 과목 고르기
+export const COURSES_HREF = '/courses'
+// 3단계: 시간
+export const TIMES_HREF = '/times'
+// 4단계: 우선순위
+export const PRIORITIES_HREF = '/priorities'
+// 5단계: 시간표 후보
+export const RESULTS_HREF = '/results'
+// 5단계: 후보에서 고른 시간표 고치기
+export const EDIT_HREF = '/timetable'
+// 6단계: 마일리지 배분하기
+export const MILEAGE_HREF = '/mileage'
+// 로그인이나 가입을 마친 뒤 갈 곳 (주소에 ?next= 가 없을 때)
+export const AFTER_LOGIN_HREF = '/'
+
+/** 로그인 뒤 돌아갈 주소. 이 사이트 안의 경로만 받는다 (다른 사이트로 보내는 주소는 버린다). */
+export function safeNext(next: string | null): string {
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : AFTER_LOGIN_HREF
+}
