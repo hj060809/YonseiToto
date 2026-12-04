@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 인스타그램 카드뉴스 정사각형 (1080×1080). render.py square 가 장마다 PNG 로 찍는다 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root { --navy: #003876; --blue: #1f4fd8; --ink: #111827; --muted: #5b6474; --line: #e3e8ef; --soft: #f3f6fa; --yellow: #ffc629; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Pretendard Variable', Pretendard, sans-serif; letter-spacing: -0.02em; }
+  .slide { width: 1080px; height: 1080px; position: relative; overflow: hidden; padding: 80px 80px; display: flex; flex-direction: column; background: var(--soft); color: var(--ink); }
+  .navy { background: var(--navy); color: #fff; }
+  .page { position: absolute; top: 48px; right: 56px; font-size: 24px; font-weight: 600; color: #9aa3b2; }
+  .navy .page { color: rgba(255,255,255,.5); }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 800; color: var(--navy); }
+  .brand img { height: 32px; }
+  .navy .brand { color: #fff; }
+  h2 { font-size: 68px; font-weight: 800; line-height: 1.22; letter-spacing: -0.045em; }
+  .sub { font-size: 30px; line-height: 1.6; color: var(--muted); margin-top: 22px; }
+  .navy .sub { color: rgba(255,255,255,.75); }
+  .hl { color: var(--yellow); }
+  .hb { color: var(--blue); }
+  .shot { margin-top: auto; margin-bottom: -80px; width: 1240px; flex: none; border-radius: 24px 0 0 0; overflow: hidden; box-shadow: 0 24px 60px rgba(0,40,90,.18); background: #fff; border: 1px solid var(--line); }
+  .shot img { display: block; width: 100%; }
+  .note { margin-top: 14px; font-size: 20px; color: #9aa3b2; }
+  .chips { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .chip { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 12px 24px; font-size: 24px; font-weight: 600; color: var(--navy); }
+</style>
+</head>
+<body>
+
+<!-- 1. 고민 -->
+<section class="slide navy">
+  <span class="page">1 / 7</span>
+  <div class="brand"><img src="logo_mark_white.png" alt="">연픽</div>
+  <h2 style="margin-top: 56px; font-size: 76px">수강신청 기간마다<br>이런 고민,<br><span class="hl">하지 않으세요?</span></h2>
+  <div class="bubbles">
+    <div class="bubble">듣고 싶은 과목들, 시간 안 겹치게 맞추기</div>
+    <div class="bubble r">마일리지 몇 점 걸어야 붙을까?</div>
+    <div class="bubble">남은 학점 채울 교양은 뭘 듣지?</div>
+  </div>
+  <img src="logo_mark_white.png" alt="" style="position:absolute; right:-160px; top:120px; width: 640px; opacity: .06">
+  <style>
+    .bubbles { margin-top: auto; display: flex; flex-direction: column; gap: 18px; }
+    .bubble { align-self: flex-start; background: #fff; color: var(--ink); border-radius: 30px 30px 30px 6px; padding: 24px 32px; font-size: 30px; font-weight: 600; }
+    .bubble.r { align-self: flex-end; border-radius: 30px 30px 6px 30px; background: var(--yellow); }
+  </style>
+</section>
+
+<!-- 2. 이제 그만 -->
+<section class="slide">
+  <span class="page">2 / 7</span>
+  <h2>마일리지 배분 고민,<br><span class="hb">이제 그만</span></h2>
+  <p class="sub">과목별 합격 확률과 중요도를 따져<br>내 마일리지를 <strong style="color:var(--ink)">알아서 나눠 드려요.</strong></p>
+  <div class="rec">
+    <div class="rec-head">
+      <span class="badge">연픽 추천</span>
+      <span class="total">72 / 72점</span>
+    </div>
+    <ul>
+      <li><span class="nm">컴퓨터비전</span><span class="bar"><i style="width:95%"></i></span><span class="pt">36점</span><span class="pc g">95%</span></li>
+      <li><span class="nm">CAREER DEVELOPMENT ENGLISH</span><span class="bar"><i style="width:92%"></i></span><span class="pt">15점</span><span class="pc g">92%</span></li>
+      <li><span class="nm">거시경제원론</span><span class="bar"><i style="width:88%"></i></span><span class="pt">12점</span><span class="pc g">88%</span></li>
+      <li><span class="nm">이산구조</span><span class="bar"><i style="width:86%"></i></span><span class="pt">4점</span><span class="pc g">86%</span></li>
+      <li><span class="nm">선형대수와그응용</span><span class="bar"><i style="width:82%"></i></span><span class="pt">3점</span><span class="pc g">82%</span></li>
+      <li><span class="nm">자료구조</span><span class="bar"><i style="width:84%"></i></span><span class="pt">2점</span><span class="pc g">84%</span></li>
+    </ul>
+    <div class="rec-foot">붙을 것으로 보는 과목 <b>5.3</b> / 6 · 예시예요</div>
+  </div>
+  <style>
+    .rec { margin-top: auto; background: #fff; border: 1px solid var(--line); border-radius: 28px; padding: 30px 36px 24px; box-shadow: 0 24px 60px rgba(0,40,90,.12); }
+    .rec-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+    .badge { background: var(--navy); color: #fff; font-size: 24px; font-weight: 700; padding: 8px 20px; border-radius: 999px; }
+    .total { font-size: 30px; font-weight: 800; color: var(--navy); }
+    .rec ul { list-style: none; display: flex; flex-direction: column; gap: 14px; padding: 20px 0 16px; }
+    .rec li { display: grid; grid-template-columns: 250px 1fr 80px 92px; align-items: center; gap: 18px; font-size: 25px; }
+    .nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar { height: 14px; background: #eef1f5; border-radius: 999px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: #1f9d3a; border-radius: 999px; }
+    .pt { text-align: right; font-weight: 700; color: var(--muted); }
+    .pc { text-align: center; font-weight: 800; border-radius: 999px; padding: 4px 0; font-size: 24px; }
+    .pc.g { background: #dcf1df; color: #0d6b1c; }
+    .pc.y { background: #fdf1d2; color: #8a5a00; }
+    .rec-foot { border-top: 1px solid var(--line); padding-top: 16px; font-size: 22px; color: var(--muted); }
+    .rec-foot b { color: var(--ink); font-size: 26px; }
+  </style>
+</section>
+
+<!-- 3. 시간표 -->
+<section class="slide">
+  <span class="page">3 / 7</span>
+  <p class="kicker">STEP 1</p>
+  <h2 style="margin-top: 12px">시간표는<br><span class="hb">연픽</span>이 알아서 짜요</h2>
+  <p class="sub">조건만 적으면 돼요.</p>
+  <ol class="steps">
+    <li><b>1</b><div><strong>이번 학기 정보</strong><p><em>3학년</em><em>18학점</em><em>72점</em></p></div></li>
+    <li><b>2</b><div><strong>과목</strong><p><em class="k">컴퓨터비전 꼭</em><em>자료구조</em></p></div></li>
+    <li><b>3</b><div><strong>시간</strong><p><em>금 공강</em><em>점심 비우기</em></p></div></li>
+    <li><b>4</b><div><strong>우선순위</strong><p><em>공강</em><em>강의평</em><em>이동 거리</em></p></div></li>
+  </ol>
+  <div class="done">
+    <span>→</span>
+    <p><strong>시간표 후보 4개</strong> 완성! 남는 학점은 전공·교양으로 채워요.</p>
+  </div>
+  <style>
+    .kicker { font-size: 28px; font-weight: 700; color: var(--blue); }
+    .steps { list-style: none; margin-top: 52px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .steps li { display: flex; align-items: flex-start; gap: 22px; background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 40px 32px 44px; }
+    .steps b { flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 28px; display: grid; place-items: center; }
+    .steps strong { display: block; font-size: 36px; font-weight: 800; margin-top: 6px; }
+    .steps p { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    .steps em { font-style: normal; font-size: 24px; font-weight: 600; color: var(--navy); background: #eef3fa; border-radius: 999px; padding: 6px 16px; }
+    .steps em.k { background: var(--navy); color: #fff; }
+    .done { margin-top: auto; display: flex; align-items: center; gap: 22px; background: var(--navy); color: #fff; border-radius: 24px; padding: 30px 34px; }
+    .done span { font-size: 44px; font-weight: 800; color: var(--yellow); }
+    .done p { font-size: 28px; color: rgba(255,255,255,.85); }
+    .done strong { color: var(--yellow); font-size: 32px; }
+  </style>
+</section>
+
+<!-- 4. 시간표 후보 -->
+<section class="slide">
+  <span class="page">4 / 7</span>
+  <p class="kicker">STEP 2</p>
+  <h2 style="margin-top: 12px">시간표 후보를<br>여러 개 한 번에</h2>
+  <p class="sub">마음에 드는 안을 골라 분반을 바꾸고,<br>과목을 빼고 더해서 직접 다듬어요.</p>
+  <p class="note">개발 중인 화면이에요. 과목과 시간은 예시예요.</p>
+  <div class="shot"><img src="shot_results.png" alt=""></div>
+</section>
+
+<!-- 5. 몇 점 걸지 -->
+<section class="slide">
+  <span class="page">5 / 7</span>
+  <p class="kicker">STEP 3</p>
+  <h2 style="margin-top: 12px">몇 점 걸지,<br>확률로 보여 드려요</h2>
+  <p class="sub">지난 6학기 기록으로 과목별 합격 확률을 계산하고<br>배분을 추천해요. 점수를 바꾸면 바로 반영돼요.</p>
+  <div class="chips">
+    <span class="chip" style="color:#0d6b1c">● 안정 80% 이상</span>
+    <span class="chip" style="color:#8a5a00">● 애매 50~80%</span>
+    <span class="chip" style="color:#b42318">● 위험 50% 미만</span>
+  </div>
+  <p class="note">개발 중인 화면이에요. 과목과 확률은 예시예요.</p>
+  <div class="shot"><img src="shot_mileage.png" alt=""></div>
+</section>
+
+<!-- 6. 몰라도 된다 -->
+<section class="slide">
+  <span class="page">6 / 7</span>
+  <h2>모르는 정보는<br><span class="hb">넘겨도 돼요</span></h2>
+  <p class="sub">아는 것만 적으세요. 빈칸은 보통 학생 기준으로 채워 계산해요.</p>
+  <ul class="list">
+    <li><span>학년, 들을 학점</span><em class="need">꼭 적기</em></li>
+    <li><span>꼭 들을 과목, 듣고 싶은 과목</span><em class="need">꼭 적기</em></li>
+    <li><span>지난 학기 이수 학점</span><em>몰라도 OK</em></li>
+    <li><span>비우고 싶은 시간, 점심시간</span><em>몰라도 OK</em></li>
+    <li><span>공강, 강의평, 이동 거리 우선순위</span><em>몰라도 OK</em></li>
+  </ul>
+  <style>
+    .list { list-style: none; margin-top: auto; display: flex; flex-direction: column; gap: 14px; }
+    .list li { display: flex; align-items: center; justify-content: space-between; background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 26px 34px; font-size: 32px; font-weight: 700; }
+    .list em { font-style: normal; font-size: 24px; font-weight: 700; border-radius: 999px; padding: 8px 20px; background: #e6f4e8; color: #0d6b1c; }
+    .list em.need { background: #e8eef7; color: var(--navy); }
+  </style>
+</section>
+
+<!-- 7. 마무리 -->
+<section class="slide navy">
+  <span class="page">7 / 7</span>
+  <div class="brand"><img src="logo_mark_white.png" alt="">연픽</div>
+  <h2 style="margin-top: 120px; font-size: 92px">다음 수강신청은<br><span class="hl">연픽</span>으로</h2>
+  <p class="sub" style="font-size: 32px">곧 공개해요. 팔로우하고 소식을 받아 보세요.</p>
+  <p style="margin-top: auto; font-size: 20px; color: rgba(255,255,255,.5)">
+    포털 비밀번호를 받지 않아요 · 확률은 과거 기록으로 본 예측이에요 · 연세대학교 공식 서비스가 아니에요
+  </p>
+  <img src="logo_mark_white.png" alt="" style="position:absolute; right:-120px; bottom:40px; width: 560px; opacity: .08">
+</section>
+
+</body>
+</html>
