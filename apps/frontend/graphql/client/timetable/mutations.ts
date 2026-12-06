@@ -23,6 +23,10 @@ export const PREPARE_TIMETABLE = gql(`
           title
           credits
           building
+          code
+          practiceDivision
+          professors
+          rooms
           source
           times {
             day
@@ -53,6 +57,10 @@ export const CREATE_TIMETABLE_DRAFT = gql(`
         title
         credits
         building
+        code
+        practiceDivision
+        professors
+        rooms
         source
         times {
           day
@@ -82,6 +90,10 @@ export const SAVE_TIMETABLE_DRAFT = gql(`
         title
         credits
         building
+        code
+        practiceDivision
+        professors
+        rooms
         source
         times {
           day

@@ -1,4 +1,4 @@
-"""로컬 SQLite DB(apps/backend/data/yonpick.db)의 모든 표 내용을
+"""로컬 SQLite DB(crawl/data/yonpick.db)의 모든 표 내용을
 DIRECT_URL 의 DB(Supabase)로 옮긴다.
 
 실행 (apps/backend 에서)

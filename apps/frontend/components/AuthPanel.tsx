@@ -19,7 +19,7 @@ const COPY: Record<Mode, { tab: string; title: string; body: string }> = {
   signup: {
     tab: '처음이에요',
     title: '가입',
-    body: '연세 이메일과 내 정보를 적으면 바로 가입돼요. 마일리지 총량은 소속으로 계산해요.',
+    body: '연세 이메일과 내 정보를 적고, 메일로 받은 인증 코드를 한 번 넣으면 가입돼요. 마일리지 총량은 소속으로 계산해요.',
   },
 }
 

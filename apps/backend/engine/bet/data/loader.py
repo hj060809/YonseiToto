@@ -1,7 +1,7 @@
 """백엔드 DB → 학기별 MileageDataset 목록.
 
 DB 는 백엔드와 같은 것을 쓴다. 연결 주소는 apps/backend/.env 의 DIRECT_URL 이고,
-없으면 로컬 SQLite 파일(apps/backend/data/yonpick.db)이다. 표 구조는 apps/backend/libs/db/models/mileage.py 참고.
+없으면 로컬 SQLite 파일(crawl/data/yonpick.db)이다. 표 구조는 apps/backend/libs/db/models/mileage.py 참고.
 식별자(과목, 개설 단위, 이수구분, 개설 대학)는 DB 의 번호(정수)를 그대로 꺼낸다.
 실습 분반은 아직 engine 에 넘기지 않는다 (분반 번호만 쓴다).
 

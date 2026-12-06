@@ -1,4 +1,4 @@
-"""계정: 학생, 내 정보, 이번 학기 정보, 로그인 세션."""
+"""계정: 학생, 내 정보, 이번 학기 정보, 로그인 세션, 메일 인증 코드."""
 
 from datetime import datetime
 from uuid import uuid4
@@ -27,7 +27,7 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     # 소문자로 맞춰 저장한다 (예: abc@yonsei.ac.kr)
     email: Mapped[str] = mapped_column(String(254), unique=True)
-    # 메일 인증을 마친 때. 메일 인증을 붙이기 전까지는 비어 있다
+    # 메일 인증 코드를 처음 맞힌 때. 메일 인증을 붙이기 전에 만든 계정은 다음 로그인 때 채워진다
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -88,6 +88,24 @@ class AuthSession(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class EmailCode(Base):
+    """메일로 보낸 6자리 인증 코드. 이메일 하나에 하나 (다시 받으면 바꾼다). 맞히면 지운다.
+
+    DB 에는 코드의 해시만 둔다. 코드는 짧게 살고 (libs/auth/email_code.py 의 TTL),
+    틀릴 수 있는 횟수도 정해져 있다.
+    """
+
+    __tablename__ = "email_codes"
+
+    email: Mapped[str] = mapped_column(String(254), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    # sign_up(가입) 또는 log_in(로그인). 가입용 코드로 로그인할 수 없다
+    purpose: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class SemesterStatus(Base):

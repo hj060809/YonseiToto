@@ -2,13 +2,34 @@
 
 // kind 가 'online' 이면 다른 수업과 겹쳐도 되는 동영상 강의 칸 (동영상콘텐츠 등). 겹침 검사에서 뺀다
 export type Slot = { day: number; period: number; kind?: string }
-export type GridCourse = { courseCodeId: number; division: number; title: string; times: Slot[] }
+// 학정 번호, 실습 분반, 교수, 강의실은 있으면 보여 준다
+export type SectionInfo = {
+  division: number
+  code?: string
+  practiceDivision?: number
+  professors?: string[]
+  rooms?: string[]
+}
+export type GridCourse = SectionInfo & { courseCodeId: number; title: string; times: Slot[] }
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** "MAT2103-01", 실습 분반이 있으면 "MAT2103-01-02". 학정 번호를 모르면 "1분반" */
+export const sectionCode = (c: SectionInfo) =>
+  c.code ? `${c.code}-${pad(c.division)}${c.practiceDivision ? `-${pad(c.practiceDivision)}` : ''}` : `${c.division}분반`
+
+/** "김연세 · 대우관 301". 없으면 미정 */
+export const peopleText = (c: SectionInfo) =>
+  `${c.professors?.length ? c.professors.join(', ') : '교수 미정'} · ${c.rooms?.length ? c.rooms.join(', ') : '강의실 미정'}`
 
 export const isOnline = (t: Slot) => t.kind === 'online'
 /** 겹침 검사에 쓰는 칸 (동영상 강의 칸을 뺀다) */
 export const fixedSlots = (times: Slot[]) => times.filter((t) => !isOnline(t))
 
 export const DAYS = ['월', '화', '수', '목', '금', '토']
+
+/** 저장한 시간표 이름을 보여 줄 때: "내 시간표 - 1안" */
+export const draftLabel = (name: string) => `내 시간표 - ${name}`
 
 // 과목마다 다른 색. 남색 UI 에 맞춘 옅은 바탕 + 진한 글자 + 왼쪽 띠
 export const COLORS = [
@@ -191,11 +212,18 @@ export function WeekGrid<T extends GridCourse>({
             dim ? 'opacity-30' : ''
           } ${active ? 'ring-2 ring-navy ring-offset-1' : ''}`
           const style = { gridColumn: b.day + 2, gridRow: `${b.start + 1} / span ${b.length}` }
-          const title = `${b.course.title} ${b.course.division}분반`
+          const title = `${b.course.title} ${sectionCode(b.course)}\n${peopleText(b.course)}`
           const label = render ? (
             render(b.course, b.length)
           ) : (
-            <span className="line-clamp-2 font-semibold">{b.course.title}</span>
+            <>
+              <span className="line-clamp-2 font-semibold">{b.course.title}</span>
+              {b.length >= 2 && !!b.course.rooms?.length && (
+                <span className="mt-0.5 block truncate text-[10px] opacity-80 sm:text-[11px]">
+                  {b.course.rooms.join(', ')}
+                </span>
+              )}
+            </>
           )
           const id = `${b.course.courseCodeId}-${b.day}-${b.start}`
           return onSelect ? (
@@ -241,7 +269,7 @@ export function WeekGrid<T extends GridCourse>({
             const cls = `rounded-[6px] border-l-4 px-2 py-0.5 font-semibold ${color.get(c.courseCodeId)} ${
               dim ? 'opacity-30' : ''
             } ${selected === c.courseCodeId ? 'ring-2 ring-navy ring-offset-1' : ''}`
-            const title = `${c.title} ${c.division}분반 · 동영상 ${onlineText(c.times)} (다른 수업과 겹쳐도 됨)`
+            const title = `${c.title} ${sectionCode(c)} · 동영상 ${onlineText(c.times)} (다른 수업과 겹쳐도 됨)\n${peopleText(c)}`
             return onSelect ? (
               <button
                 type="button"

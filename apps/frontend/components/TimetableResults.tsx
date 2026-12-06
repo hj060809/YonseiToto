@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { TimetableCandidates } from '@/components/TimetableCandidates'
 import { sameSections } from '@/components/TimetableEditor'
+import { draftLabel } from '@/components/timetable/shared'
 import { ME } from '@/graphql/client/auth/queries'
 import {
   DELETE_TIMETABLE_DRAFT,
@@ -113,7 +114,7 @@ export function TimetableResults() {
               <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-semibold text-ink">
-                    {d.name}
+                    {draftLabel(d.name)}
                     {d.confirmed && (
                       <span className="ml-2 rounded-full bg-navy px-2 py-0.5 text-[11px] font-semibold text-white">
                         배분으로 넘김

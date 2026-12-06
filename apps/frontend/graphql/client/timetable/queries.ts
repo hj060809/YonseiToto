@@ -19,6 +19,10 @@ export const TIMETABLE_DRAFTS = gql(`
         title
         credits
         building
+        code
+        practiceDivision
+        professors
+        rooms
         source
         times {
           day
@@ -48,6 +52,10 @@ export const TIMETABLE_DRAFT = gql(`
         title
         credits
         building
+        code
+        practiceDivision
+        professors
+        rooms
         source
         times {
           day
@@ -78,6 +86,10 @@ export const TIMETABLE_DRAFT_PREVIEW = gql(`
         title
         credits
         building
+        code
+        practiceDivision
+        professors
+        rooms
         source
         times {
           day
@@ -97,6 +109,10 @@ export const COURSE_SECTIONS = gql(`
       title
       credits
       building
+      code
+      practiceDivision
+      professors
+      rooms
       source
       times {
         day

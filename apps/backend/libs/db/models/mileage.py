@@ -16,7 +16,7 @@ offering_units.department_id 가 학생이 고르는 학과(departments)와 이�
 엔진 요청의 majorDepartments 에는 offering_units.id 를 넣는다.
 열 이름은 Postgres(Supabase)에서 따옴표 없이 쓸 수 있게 snake_case 다.
 
-내용은 git 에 넣은 로컬 SQLite 파일(apps/backend/data/yonpick.db)에 있다.
+내용은 git 에 넣은 로컬 SQLite 파일(crawl/data/yonpick.db)에 있다.
 Supabase 로 옮길 때는 `python -m libs.db.push`.
 """
 

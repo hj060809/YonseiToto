@@ -123,11 +123,16 @@ type MileagePlan {
 }
 
 type Mutation {
-  """계정을 만들고 바로 로그인한다 (메일 인증은 아직 없음)"""
-  signUp(input: SignUpInput!): Me!
+  """연세 메일로 6자리 인증 코드를 보낸다. purpose: sign_up(가입), log_in(로그인)"""
+  requestEmailCode(emailId: String!, purpose: String!): Boolean!
 
-  """이메일로 로그인한다 (메일 인증은 아직 없음)"""
-  logIn(emailId: String!): Me!
+  """메일로 받은 인증 코드를 확인하고 계정을 만든 뒤 로그인한다"""
+  signUp(input: SignUpInput!, code: String!): Me!
+
+  """
+  이메일로 로그인한다. 메일 인증 전에 만든 계정만 처음 한 번 code 가 필요하다 (없으면 EMAIL_NOT_VERIFIED 오류)
+  """
+  logIn(emailId: String!, code: String = null): Me!
 
   """이번 학기 정보를 저장한다. 학년 말고는 비워도 된다"""
   saveSemesterStatus(input: SemesterStatusInput!): SemesterStatus!
@@ -314,6 +319,10 @@ type TimetableCourse {
   credits: Int!
   times: [TimeSlot!]!
   building: Int
+  code: String!
+  practiceDivision: Int!
+  professors: [String!]!
+  rooms: [String!]!
   source: String!
 }
 

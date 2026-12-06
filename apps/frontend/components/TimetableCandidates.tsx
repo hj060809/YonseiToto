@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { PrepareTimetableMutation } from '@/__generated__/graphql'
-import { colorMap, highlights, SourceBadge, WeekGrid } from '@/components/timetable/shared'
+import { colorMap, highlights, peopleText, sectionCode, SourceBadge, WeekGrid } from '@/components/timetable/shared'
 
 type Candidate = PrepareTimetableMutation['prepareTimetable']['candidates'][number]
 
@@ -12,7 +12,7 @@ const PART_LABELS: Record<string, string> = {
   time: '시간',
   free_day: '공강',
   location: '위치',
-  rating: '강의평',
+  rating: '학생 선호도',
 }
 
 /** 시간표 후보를 한 장씩 크게 넘겨 본다. 위 탭으로 바로 가거나 옆으로 밀어 넘긴다. */
@@ -180,8 +180,8 @@ function Slide({
                 <span aria-hidden className={`h-7 w-1.5 shrink-0 rounded-full border-l-[6px] ${color.get(c.courseCodeId)}`} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-semibold text-ink">{c.title}</span>
-                  <span className="text-[12px] text-muted">
-                    {c.division}분반 · {c.credits}학점
+                  <span className="block truncate text-[12px] text-muted">
+                    {sectionCode(c)} · {c.credits}학점 · {peopleText(c)}
                   </span>
                 </span>
                 <SourceBadge source={c.source} />

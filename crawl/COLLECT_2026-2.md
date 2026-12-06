@@ -37,7 +37,7 @@ uv run crawl.py --list-only 2026 2
 
 - 개설학과마다 `raw/2026-2/<대학>_<개설학과>.json`이 하나씩 생긴다.
 - 조회 한 번에 200줄까지만 온다. `200줄이라 잘렸을 수 있다`는 경고가 나온 개설학과는 따로 확인한다. 지금 코드는 200줄을 넘는 목록을 나눠 받지 못한다.
-- 대학교양에 하위 개설학과가 없어 `전체`만 고를 수 있으면 잘림이 그대로 남는다.
+- 개설학과가 있는 대학은 하나씩 조회한다. `전체`만 있는 대학은 `전체`로 조회하므로, 200줄을 넘으면 잘린다.
 - 이미 받은 다른 목록을 새로 받으려면 그 json 파일을 지우고 다시 돌린다.
 
 ### 2. 마일리지 결과
@@ -64,25 +64,25 @@ uv run classrooms.py
 
 ### 4. DB에 넣기
 
-복사본에서 먼저 시험한다. 원본을 바로 고치지 않는다.
+운영 DB는 Supabase다 (`apps/backend/.env`의 `DIRECT_URL`). 먼저 로컬 SQLite 복사본에서 시험한다.
 
 ```powershell
 cd ../../apps/backend
-Copy-Item data/yonpick.db data/backup/yonpick-before-2026-2.db
-Copy-Item data/yonpick.db data/yonpick-test.db
-$env:DIRECT_URL = "sqlite:///data/yonpick-test.db"
+Copy-Item ../../crawl/data/yonpick.db ../../crawl/data/yonpick-test.db
+$env:DIRECT_URL = "sqlite:///../../crawl/data/yonpick-test.db"
 uv run python -m libs.catalog.classes
+Remove-Item Env:DIRECT_URL
+Remove-Item ../../crawl/data/yonpick-test.db
 ```
 
-출력의 새 분반 수, 새 신청 기록 수, 건너뛴 줄 수를 확인한다. 문제가 없으면 원본에 넣는다.
+출력의 새 분반 수, 새 신청 기록 수, 건너뛴 줄 수를 확인한다. 문제가 없으면 Supabase에 넣는다. `.env`의 `DIRECT_URL`을 그대로 쓴다.
 
 ```powershell
-Remove-Item Env:DIRECT_URL
 uv run python -m libs.catalog.classes
-Remove-Item data/yonpick-test.db
 ```
 
-`.env`에 `DIRECT_URL`이 Supabase 주소로 적혀 있으면 두 번째 실행은 Supabase에 쓴다. 실행 전에 확인한다.
+- 넣기 전에 Supabase 대시보드에서 백업 시점을 확인한다.
+- `pnpm db:push`는 쓰지 않는다. 이 명령은 Supabase의 모든 표를 지우고 로컬 SQLite로 덮어쓴다.
 
 ## 넣을 때의 규칙
 

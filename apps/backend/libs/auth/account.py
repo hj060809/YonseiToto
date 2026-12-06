@@ -1,7 +1,12 @@
 """계정 만들기와 로그인. 입력 검사는 모두 여기서 한다 (화면 검사는 믿지 않는다).
 
-메일 인증은 아직 없다. Supabase Auth 를 붙이면 sign_up, log_in 은 메일 링크를 누른 뒤에
-세션을 시작하도록 바꾼다. 그 전까지는 이메일만 알면 그 계정으로 로그인할 수 있다.
+메일 인증은 처음 한 번만 한다 (연세 메일로 받은 6자리 코드, libs/auth/email_code.py).
+    가입        코드를 맞혀야 계정을 만든다
+    로그인      인증을 마친 계정은 이메일만으로 로그인한다.
+                메일 인증을 붙이기 전에 만든 계정 (email_verified_at 이 빔) 만
+                처음 한 번 코드를 맞힌다
+중요한 정보가 없어서 정한 것이다: 남의 연세 아이디를 알면 그 계정으로 로그인할 수 있다.
+세션은 부르는 쪽이 시작한다.
 """
 
 import re
@@ -12,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs.auth import email_code
 from libs.catalog.budget import find_budget
 from libs.db.models import Department, Profile, ProfileMajor, User
 from libs.exceptions import BusinessException
@@ -78,13 +84,32 @@ async def _check_profile(db: AsyncSession, data: SignUp) -> bool:
     return rule is None or rule.budget != data.mileage_budget
 
 
-async def sign_up(db: AsyncSession, data: SignUp) -> User:
-    email = normalize_email(data.email_id)
-    edited = await _check_profile(db, data)
+async def _ensure_new(db: AsyncSession, email: str) -> None:
     if await db.scalar(select(User.id).where(User.email == email)):
         raise BusinessException("이미 가입한 이메일이에요. 로그인해 주세요.", "EMAIL_TAKEN")
 
-    user = User(email=email)
+
+async def request_code(db: AsyncSession, email_id: str, purpose: str) -> None:
+    """가입 (sign_up) 또는 로그인 (log_in) 인증 코드를 보낸다."""
+    email = normalize_email(email_id)
+    if purpose == "sign_up":
+        await _ensure_new(db, email)
+    elif purpose == "log_in":
+        user = await find_user(db, email_id)
+        if user.email_verified_at is not None:
+            raise BusinessException(
+                "이미 인증한 계정이에요. 바로 로그인해 주세요.", "ALREADY_VERIFIED"
+            )
+    await email_code.request_code(db, email, purpose)
+
+
+async def sign_up(db: AsyncSession, data: SignUp, code: str) -> User:
+    email = normalize_email(data.email_id)
+    edited = await _check_profile(db, data)
+    await _ensure_new(db, email)
+    await email_code.verify_code(db, email, "sign_up", code)
+
+    user = User(email=email, email_verified_at=datetime.now(UTC))
     user.profile = Profile(
         department_id=data.department_id,
         admission_year=data.admission_year,
@@ -117,4 +142,19 @@ async def find_user(db: AsyncSession, email_id: str) -> User:
     user = await db.scalar(select(User).where(User.email == email))
     if user is None:
         raise BusinessException("가입하지 않은 이메일이에요. 처음이면 가입해 주세요.", "NO_ACCOUNT")
+    return user
+
+
+async def log_in(db: AsyncSession, email_id: str, code: str | None) -> User:
+    user = await find_user(db, email_id)
+    if user.email_verified_at is not None:
+        return user
+    # 메일 인증을 붙이기 전에 만든 계정: 처음 한 번 코드를 맞힌다
+    if not code:
+        raise BusinessException(
+            "처음 한 번 메일 인증이 필요해요. 메일로 받은 인증 코드를 넣어 주세요.",
+            "EMAIL_NOT_VERIFIED",
+        )
+    await email_code.verify_code(db, user.email, "log_in", code)
+    user.email_verified_at = datetime.now(UTC)
     return user

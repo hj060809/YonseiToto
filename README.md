@@ -95,7 +95,6 @@ apps/
     libs/                  config, db, graphql, exceptions
     libs/catalog/          단과대학, 학과, 마일리지 총량·졸업 학점 규칙, 건물, 분반의 교수·수업 시간 (crawl/ CSV 가 원본. load.py, classes.py 로 적재)
     libs/db/models/        DB 표 (단과대학, 학과, 과거 신청 기록)
-    data/yonpick.db        로컬 SQLite DB. 과거 신청 기록의 원본이라 git 에 넣는다
     engine/                시간표, 마일리지 배분 엔진. 같은 DB 를 읽는다
     alembic/               마이그레이션
     schema.graphql         client 스키마 (프론트 codegen 입력)
@@ -123,7 +122,7 @@ pnpm gen              # 백엔드 스키마를 내보내고 프론트 타입을 
 pnpm lint:backend
 ```
 
-DB는 기본으로 `apps/backend/data/yonpick.db`(SQLite)를 쓴다.
+DB는 기본으로 `crawl/data/yonpick.db`(SQLite)를 쓴다.
 과거 신청 기록은 이 파일에만 있다. 지우지 않는다.
 Supabase로 옮길 때는 `apps/backend/.env`에 `DATABASE_URL`, `DIRECT_URL`을 적고 `pnpm db:migrate`, `pnpm db:push` 순서로 돌린다.
 표 구조를 바꾸면 `pnpm db:revision "바꾼 내용"`으로 마이그레이션을 만든다.

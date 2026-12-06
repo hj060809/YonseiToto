@@ -20,7 +20,7 @@
     3. 식사 시간 확보 여부
     4. 하루 최대 수업 횟수
     5. 제한 연강 수
-    + 우선순위: 수강 가능성, 강의평/교수, 위치, 선호 시간대, 공강,
+    + 우선순위: 수강 가능성, 학생 선호도, 위치, 선호 시간대, 공강,
     + 마일리지 배분 경향: 전체 균형, 선순위 과목 우선
 
 형식
@@ -84,6 +84,7 @@ class Section:
     overlap_times: tuple[TimeSlot, ...] = ()
     building: int | None = None     # 강의 건물 (위치 점수용. 강의실에서 알아낸다. 모르면 None)
     campus: int | None = None       # 캠퍼스 (같은 날 다른 캠퍼스 금지 규칙용. 모르면 None)
+    rating: float = 0.5             # 학생 선호도 0~1 (교수의 지난 신청 쏠림으로 서비스가 추정. 모르면 0.5)
 
     @property
     def key(self) -> tuple[int, int]:
@@ -131,7 +132,7 @@ class Constraints:
 class Priority(Enum):
     """선호 항목. Preferences.priorities 에 중요한 순서대로 넣는다."""
     ADMISSION = "admission"         # 수강 가능성 (합격 확률)
-    RATING = "rating"               # 강의평·교수
+    RATING = "rating"               # 학생 선호도 (교수의 지난 신청 쏠림)
     LOCATION = "location"           # 위치 (이동 거리)
     TIME = "time"                   # 선호 시간대
     FREE_DAY = "free_day"           # 공강

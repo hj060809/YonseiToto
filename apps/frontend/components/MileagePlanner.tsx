@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import type { MileagePlanQuery } from '@/__generated__/graphql'
-import { SourceBadge, slotText, WeekGrid } from '@/components/timetable/shared'
+import { draftLabel, SourceBadge, slotText, WeekGrid } from '@/components/timetable/shared'
 import { ME } from '@/graphql/client/auth/queries'
 import { SAVE_MILEAGE } from '@/graphql/client/mileage/mutations'
 import { MILEAGE_PLAN } from '@/graphql/client/mileage/queries'
@@ -78,7 +78,7 @@ export function MileagePlanner({ id }: { id: number | null }) {
                 d.id === id ? 'bg-navy text-white' : 'bg-[#eef1f5] text-ink hover:bg-[#e2e8f0]'
               }`}
             >
-              {d.name} · {d.credits}학점
+              {draftLabel(d.name)} · {d.credits}학점
             </Link>
           ))}
         </nav>

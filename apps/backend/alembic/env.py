@@ -29,6 +29,24 @@ def run_migrations_online() -> None:
                 broken = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
                 if broken:
                     raise RuntimeError(f"외래 키가 깨진 행이 있다: {broken[:5]}")
+            elif connection.dialect.name == "postgresql":
+                # Supabase 는 public 표를 anon 키로 REST API 에 연다.
+                # 이 앱은 그 API 를 쓰지 않으므로 모든 표에 RLS 를 켜 둔다 (정책이 없으면 막힌다).
+                # 앱은 표 주인(postgres)이라 영향이 없다.
+                # 마이그레이션이 새로 만든 표도 여기서 켜진다
+                connection.exec_driver_sql(RLS_ON)
+
+
+RLS_ON = """
+DO $$
+DECLARE t record;
+BEGIN
+  FOR t IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity LOOP
+    EXECUTE 'ALTER TABLE public.' || quote_ident(t.relname) || ' ENABLE ROW LEVEL SECURITY';
+  END LOOP;
+END $$;
+"""
 
 
 run_migrations_online()

@@ -11,7 +11,7 @@ from strawberry.scalars import JSON
 from strawberry.types import Info
 
 from libs.auth import rate_limit
-from libs.auth.account import SignUp, find_user, sign_up
+from libs.auth.account import SignUp, log_in, request_code, sign_up
 from libs.auth.semester import (
     StatusInput,
     ratio,
@@ -234,7 +234,7 @@ class PriorityPlan:
     has_status: bool
     # 이번 학기 값이 없어 지난 학기 값을 채웠는가
     from_previous: bool
-    # 중요한 순서: admission, rating, location, time, free_day
+    # 중요한 순서: admission, rating(학생 선호도), location, time, free_day
     priorities: list[str]
     # top_first(중요한 과목 확실히) 또는 balanced(골고루 붙기)
     allocation: str
@@ -250,6 +250,13 @@ class TimetableCourse:
     credits: int
     times: list[TimeSlotType]
     building: int | None
+    # 학정 번호 (예: MAT2103), 실습 분반 (없으면 0)
+    code: str
+    practice_division: int
+    # 교수 이름. 빈 목록이면 미정
+    professors: list[str]
+    # 강의실 이름 (수업 시간 순서. 예: 대우관 301, 동영상콘텐츠). 빈 목록이면 미정
+    rooms: list[str]
     # 어디서 왔나: required(꼭), wanted(듣고 싶음), optional(되면 좋음),
     # area(영역), filler(연픽이 채움), manual(직접 넣음)
     source: str
@@ -396,8 +403,12 @@ def _slots(times, overlap_times) -> list[TimeSlotType]:
     ]
 
 
-def _course(section, title: str, source: str) -> TimetableCourse:
+def _course(section, title: str, source: str, detail=None) -> TimetableCourse:
     return TimetableCourse(
+        code=detail.code if detail else str(section.course_code),
+        practice_division=detail.practice_division if detail else 0,
+        professors=detail.professors if detail else [],
+        rooms=detail.rooms if detail else [],
         course_code_id=section.course_code,
         division=section.division,
         title=title,
@@ -418,7 +429,7 @@ async def _draft(info: Info[Context, None], user: User, row) -> TimetableDraft:
         name=row.name,
         year=year,
         term=term,
-        courses=[_course(x.section, x.title, x.entry.source) for x in shown],
+        courses=[_course(x.section, x.title, x.entry.source, x.detail) for x in shown],
         candidate=row.candidate,
         confirmed=row.confirmed,
         credits=sum(x.section.credits for x in shown),
@@ -687,7 +698,7 @@ class Query:
     ) -> list[TimetableCourse]:
         await _require_user(info)
         return [
-            _course(x.section, x.title, "manual")
+            _course(x.section, x.title, "manual", x.detail)
             for x in await drafts.divisions(info.context.session, course_code_id)
         ]
 
@@ -709,10 +720,23 @@ class Query:
 
 @strawberry.type
 class Mutation:
-    @strawberry.mutation(description="계정을 만들고 바로 로그인한다 (메일 인증은 아직 없음)")
-    async def sign_up(self, info: Info[Context, None], input: SignUpInput) -> Me:
+    @strawberry.mutation(
+        description="연세 메일로 6자리 인증 코드를 보낸다. purpose: sign_up(가입), log_in(로그인)"
+    )
+    async def request_email_code(
+        self, info: Info[Context, None], email_id: str, purpose: str
+    ) -> bool:
+        request, _ = _http(info)
+        rate_limit.check(request, "request_email_code", limit=5, window_seconds=600)
+        db = info.context.session
+        await request_code(db, email_id, purpose)
+        await db.commit()
+        return True
+
+    @strawberry.mutation(description="메일로 받은 인증 코드를 확인하고 계정을 만든 뒤 로그인한다")
+    async def sign_up(self, info: Info[Context, None], input: SignUpInput, code: str) -> Me:
         request, response = _http(info)
-        rate_limit.check(request, "sign_up", limit=5, window_seconds=600)
+        rate_limit.check(request, "sign_up", limit=10, window_seconds=600)
         db = info.context.session
         user = await sign_up(
             db,
@@ -725,18 +749,22 @@ class Mutation:
                 double_major_ids=list(input.double_major_ids),
                 minor_ids=list(input.minor_ids),
             ),
+            code,
         )
         await start_session(db, user.id, response)
         await db.commit()
         user = await current_user_by_id(info, user.id)
         return await _me(info, user)
 
-    @strawberry.mutation(description="이메일로 로그인한다 (메일 인증은 아직 없음)")
-    async def log_in(self, info: Info[Context, None], email_id: str) -> Me:
+    @strawberry.mutation(
+        description="이메일로 로그인한다. 메일 인증 전에 만든 계정만 처음 한 번 code 가 필요하다"
+        " (없으면 EMAIL_NOT_VERIFIED 오류)"
+    )
+    async def log_in(self, info: Info[Context, None], email_id: str, code: str | None = None) -> Me:
         request, response = _http(info)
         rate_limit.check(request, "log_in", limit=10, window_seconds=600)
         db = info.context.session
-        user = await find_user(db, email_id)
+        user = await log_in(db, email_id, code)
         await start_session(db, user.id, response)
         await db.commit()
         user = await current_user_by_id(info, user.id)
@@ -831,6 +859,7 @@ class Mutation:
                         by_key[k],
                         built.titles.get(k, str(k[0])),
                         built.sources.get(k[0], "filler"),
+                        built.details.get(k),
                     )
                     for k in c.sections
                 ],
@@ -961,7 +990,16 @@ def _should_mask(error) -> bool:
     return not (error.extensions and "code" in error.extensions)
 
 
-schema = strawberry.Schema(
+class _Schema(strawberry.Schema):
+    def process_errors(self, errors, execution_context=None) -> None:
+        # 학생에게 보여 주려고 일부러 낸 오류 (BusinessException) 는
+        # 서버 로그에 traceback 을 남기지 않는다
+        unexpected = [e for e in errors if not isinstance(e.original_error, BusinessException)]
+        if unexpected:
+            super().process_errors(unexpected, execution_context)
+
+
+schema = _Schema(
     query=Query,
     mutation=Mutation,
     extensions=[MaskErrors(should_mask_error=_should_mask, error_message="서버 오류가 났어요.")],

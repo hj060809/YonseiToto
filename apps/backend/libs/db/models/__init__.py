@@ -2,6 +2,7 @@
 
 from libs.db.models.account import (
     AuthSession,
+    EmailCode,
     Profile,
     ProfileMajor,
     SemesterArea,
@@ -40,6 +41,7 @@ __all__ = [
     "Anchor",
     "Area",
     "AuthSession",
+    "EmailCode",
     "Bid",
     "BudgetRule",
     "Building",

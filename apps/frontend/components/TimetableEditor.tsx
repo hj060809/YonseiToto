@@ -10,6 +10,9 @@ import {
   type GridCourse,
   highlights,
   overlaps,
+  draftLabel,
+  peopleText,
+  sectionCode,
   SourceBadge,
   slotText,
   WeekGrid,
@@ -151,7 +154,7 @@ export function NameField({ id, name }: { id: number; name: string }) {
         title="이름 바꾸기"
         className="text-[14px] font-semibold text-navy hover:underline"
       >
-        {name}
+        {draftLabel(name)}
       </button>
     )
   }
@@ -307,7 +310,7 @@ function Editor({ info, fresh }: { info: Draft; fresh: NewTimetable | null }) {
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             {fresh ? (
-              <p className="text-[14px] font-semibold text-navy">{info.name}</p>
+              <p className="text-[14px] font-semibold text-navy">{draftLabel(info.name)}</p>
             ) : (
               <NameField id={info.id} name={info.name} />
             )}
@@ -403,9 +406,10 @@ function Editor({ info, fresh }: { info: Draft; fresh: NewTimetable | null }) {
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14px] font-semibold text-ink">{c.title}</span>
-                          <span className="text-[12px] text-muted">
-                            {c.division}분반 · {c.credits}학점 · {slotText(c.times)}
+                          <span className="block truncate text-[12px] text-muted">
+                            {sectionCode(c)} · {c.credits}학점 · {slotText(c.times)}
                           </span>
+                          <span className="block truncate text-[12px] text-muted">{peopleText(c)}</span>
                         </span>
                         <SourceBadge source={c.source} />
                       </button>
@@ -503,8 +507,9 @@ function CoursePanel({
         <div className="min-w-0 flex-1">
           <p className="text-[16px] font-bold text-ink">{course.title}</p>
           <p className="mt-0.5 text-[13px] text-muted">
-            {course.division}분반 · {course.credits}학점 · {slotText(course.times)}
+            {sectionCode(course)} · {course.credits}학점 · {slotText(course.times)}
           </p>
+          <p className="text-[13px] text-muted">{peopleText(course)}</p>
         </div>
         <SourceBadge source={course.source} />
       </div>
@@ -582,7 +587,10 @@ function Divisions({
               }`}
             >
               <span className="w-12 shrink-0 font-semibold text-ink">{d.division}분반</span>
-              <span className="min-w-0 flex-1 truncate">{slotText(d.times)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{slotText(d.times)}</span>
+                <span className="block truncate text-[12px] text-muted">{peopleText(d)}</span>
+              </span>
               {now ? (
                 <span className="shrink-0 text-[12px] font-semibold text-navy">지금</span>
               ) : clash ? (

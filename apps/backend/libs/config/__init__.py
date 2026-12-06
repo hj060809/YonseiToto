@@ -4,8 +4,10 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-# 로컬 개발용 SQLite 파일. DATABASE_URL, DIRECT_URL 을 Supabase 로 바꾸면 이 파일은 쓰지 않는다.
-LOCAL_DB = BACKEND_DIR / "data" / "yonpick.db"
+# 로컬 SQLite 파일 (수집 데이터와 함께 crawl/data 에 둔다).
+# DATABASE_URL, DIRECT_URL 을 Supabase 로 바꾸면 앱은 이 파일을 쓰지 않는다
+# (db.push 의 원본으로만 쓴다).
+LOCAL_DB = BACKEND_DIR.parents[1] / "crawl" / "data" / "yonpick.db"
 
 
 class Settings(BaseSettings):
@@ -22,6 +24,16 @@ class Settings(BaseSettings):
     direct_url: str = f"sqlite:///{LOCAL_DB.as_posix()}"
     client_port: int = 4000
     admin_port: int = 4001
+    # 메일 인증 코드를 보내는 SMTP 서버. smtp_host 가 비면
+    # development 에서는 코드를 서버 로그에 찍고, 그 밖에서는 보낼 수 없다는 오류를 낸다
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    # 보내는 사람 (예: 연픽 <no-reply@example.com>)
+    smtp_from: str = ""
+    # 465 포트처럼 처음부터 암호화하는 서버면 true. 587 은 STARTTLS 를 쓴다
+    smtp_ssl: bool = False
 
     @property
     def is_development(self) -> bool:

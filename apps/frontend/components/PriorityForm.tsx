@@ -23,7 +23,7 @@ type Allocation = 'top_first' | 'balanced'
 // 값은 engine 의 Priority 와 같다
 const ITEMS: Record<string, { title: string; note: string }> = {
   admission: { title: '꼭 붙기', note: '합격할 가능성이 높은 시간표' },
-  rating: { title: '강의평', note: '평이 좋은 수업과 교수' },
+  rating: { title: '학생 선호도', note: '지난 학기에 신청이 몰린 교수의 수업' },
   location: { title: '가까운 강의실', note: '수업 사이 이동이 짧게' },
   time: { title: '좋아하는 시간', note: '3단계에서 칠한 시간에 맞추기' },
   free_day: { title: '공강', note: '수업 없는 요일 만들기' },

@@ -132,7 +132,7 @@
 ## users: 학생 계정
 	- id: Primary Key (uuid)
 	- email: 연세 이메일
-	- email_verified_at: 메일 인증 시각
+	- email_verified_at: 메일 인증 코드를 처음 맞힌 시각
 	- created_at: 가입 시각
 
 ## profiles: 내 정보
@@ -154,6 +154,14 @@
 	- token_hash: 토큰 해시
 	- user_id: 계정
 	- created_at: 만든 시각
+	- expires_at: 만료 시각
+
+## email_codes: 메일 인증 코드 (이메일 하나에 하나. 맞히면 지운다)
+	- email: 연세 이메일
+	- code_hash: (이메일, 코드) 의 SHA-256 해시
+	- purpose: sign_up(가입), log_in(로그인)
+	- attempts: 틀린 횟수
+	- sent_at: 보낸 시각
 	- expires_at: 만료 시각
 
 ## semester_statuses: 이번 학기 정보

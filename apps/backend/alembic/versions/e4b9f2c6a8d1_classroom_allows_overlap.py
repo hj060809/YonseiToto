@@ -26,7 +26,7 @@ def upgrade() -> None:
         )
         batch.alter_column("room", existing_type=sa.String(16), type_=sa.String(32))
     op.execute(
-        "UPDATE classrooms SET allows_overlap = 1"
+        "UPDATE classrooms SET allows_overlap = TRUE"
         " WHERE building_id IS NULL AND room IN ('동영상콘텐츠', '동영상(중복수강가능)')"
     )
 

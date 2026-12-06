@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.auth.semester import ratio
@@ -29,9 +29,11 @@ from libs.db.models import (
     Classification,
     Classroom,
     Course,
+    CourseCode,
     CourseOffering,
     CourseProfessor,
     CourseTime,
+    Professor,
     SemesterArea,
     SemesterCourse,
     SemesterPreference,
@@ -40,6 +42,7 @@ from libs.db.models import (
 )
 from libs.exceptions import BusinessException
 from libs.plan import courses as plan
+from libs.plan import popularity
 from libs.plan.engine import search as engine_search
 from libs.plan.engine import timetable as tt
 from libs.plan.priorities import DEFAULT_ALLOCATION, PRIORITIES
@@ -52,12 +55,24 @@ FILL_AREA_LIMIT = 40
 
 
 @dataclass
+class Detail:
+    """화면에 보여 줄 분반 정보 (엔진은 쓰지 않는다)."""
+
+    code: str  # 학정 번호 (예: MAT2103)
+    practice_division: int  # 실습 분반 (없으면 0)
+    professors: list[str]  # 교수 이름 (없으면 빈 목록 = 미정)
+    rooms: list[str]  # 강의실 이름 (수업 시간 순서, 겹치지 않게. 강의실 미정은 뺀다)
+
+
+@dataclass
 class Built:
     request: "tt.TimetableRequest"
     # 엔진이 쓸 분반 목록
     sections: list["tt.Section"]
     # (학정 번호, 분반) → 과목 이름
     titles: dict[tuple[int, int], str] = field(default_factory=dict)
+    # (학정 번호, 분반) → 화면에 보여 줄 분반 정보
+    details: dict[tuple[int, int], Detail] = field(default_factory=dict)
     # 분반 단위로 가공한 요청. 만족할 수 없는 요청이면 None
     resolved: "tt.ResolvedRequest | None" = None
     # 건물 번호 → 좌표, 앵커 → 좌표 (위치 점수용)
@@ -130,6 +145,8 @@ class Loaded:
     anchor_points: dict
     # 건물 번호 (엔진용 정수) → 건물 이름
     building_names: dict[int, str] = field(default_factory=dict)
+    # (학정 번호, 분반) → 화면에 보여 줄 분반 정보
+    details: dict[tuple[int, int], Detail] = field(default_factory=dict)
 
 
 def _grid(
@@ -170,6 +187,7 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
     겹쳐도 되는 강의실 (classrooms.allows_overlap, 동영상콘텐츠 등) 의 칸은
     overlap_times 로 따로 둔다.
     교수가 없으면 0 (여러 명이면 번호가 가장 작은 교수).
+    학생 선호도 (rating) 는 그 분반 교수들의 선호도 평균이다 (libs/plan/popularity.py).
     강의실이 없으면 건물·캠퍼스를 None 으로 둔다 (엔진이 모르는 값으로 다룬다).
     """
     rows = (
@@ -179,8 +197,12 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
                 Course.title,
                 Course.course_code_id,
                 Course.division,
+                Course.practice_division,
                 Course.credits,
-            ).where(Course.semester == semester)
+                CourseCode.code,
+            )
+            .join(CourseCode, CourseCode.id == Course.course_code_id)
+            .where(Course.semester == semester)
         )
     ).all()
     times = (
@@ -191,6 +213,7 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
                 CourseTime.period,
                 Classroom.building_id,
                 Classroom.allows_overlap,
+                Classroom.name.label("room"),
             )
             .join(Course, Course.id == CourseTime.course_id)
             .outerjoin(Classroom, Classroom.id == CourseTime.classroom_id)
@@ -215,22 +238,30 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
         )
     ).all():
         offerings[o.course_id].append(o)
+    teachers: dict[int, list[int]] = defaultdict(list)
+    names: dict[int, list[str]] = defaultdict(list)
+    for course_id, professor_id, name in (
+        await db.execute(
+            select(CourseProfessor.course_id, CourseProfessor.professor_id, Professor.name)
+            .join(Course, Course.id == CourseProfessor.course_id)
+            .join(Professor, Professor.id == CourseProfessor.professor_id)
+            .where(Course.semester == semester)
+            .order_by(CourseProfessor.course_id, CourseProfessor.professor_id)
+        )
+    ).all():
+        teachers[course_id].append(professor_id)
+        names[course_id].append(name)
     # 엔진은 분반마다 교수 한 명을 본다. 여러 교수가 함께 가르치면 번호가 가장 작은 교수
-    professor = dict(
-        (
-            await db.execute(
-                select(CourseProfessor.course_id, func.min(CourseProfessor.professor_id))
-                .join(Course, Course.id == CourseProfessor.course_id)
-                .where(Course.semester == semester)
-                .group_by(CourseProfessor.course_id)
-            )
-        ).all()
-    )
+    professor = {course_id: min(ids) for course_id, ids in teachers.items()}
+    liked = await popularity.professor_scores(db)
 
     slots: dict[int, list] = defaultdict(list)
     overlap: dict[int, list] = defaultdict(list)  # 겹쳐도 되는 칸 (동영상콘텐츠 등)
     used: dict[int, Counter] = defaultdict(Counter)
+    rooms: dict[int, list[str]] = defaultdict(list)
     for t in times:
+        if t.room and t.room not in rooms[t.course_id]:
+            rooms[t.course_id].append(t.room)
         (overlap if t.allows_overlap else slots)[t.course_id].append(tt.TimeSlot(t.day, t.period))
         if t.building_id:
             used[t.course_id][t.building_id] += 1
@@ -254,6 +285,7 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
                 overlap_times=tuple(overlap[r.id]),
                 building=number.get(building),
                 campus=campus_of.get(building),
+                rating=popularity.section_score(liked, teachers.get(r.id, [])),
             )
         )
 
@@ -269,6 +301,12 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
         building_points={number[k]: v for k, v in points.items()},
         anchor_points=anchor_points,
         building_names={number[b.id]: b.name for b in buildings},
+        details={
+            (r.course_code_id, r.division): Detail(
+                r.code, r.practice_division, names.get(r.id, []), rooms.get(r.id, [])
+            )
+            for r in rows
+        },
     )
 
 
@@ -407,6 +445,7 @@ async def build(db: AsyncSession, user: User) -> Built:
         problems=problems,
         summary=summary,
         titles=titles,
+        details=loaded.details,
         resolved=resolved,
         building_points=building_points,
         anchor_points=anchor_points,

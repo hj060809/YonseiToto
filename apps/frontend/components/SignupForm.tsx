@@ -4,6 +4,7 @@ import { skipToken, useMutation, useQuery } from '@apollo/client/react'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
 import { DepartmentPicker } from '@/components/DepartmentPicker'
+import { CODE_LENGTH, EmailCodeField, useEmailCode } from '@/components/EmailCodeField'
 import { EmailField, isValidLocalPart } from '@/components/EmailField'
 import { GradeRadio } from '@/components/GradeRadio'
 import { SIGN_UP } from '@/graphql/client/auth/mutations'
@@ -25,6 +26,8 @@ export function SignupForm({ next }: { next: string }) {
   const [doubleMajors, setDoubleMajors] = useState<string[]>([])
   const [minors, setMinors] = useState<string[]>([])
   const [serverError, setServerError] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const email = useEmailCode('sign_up')
   const router = useRouter()
   const [signUp, { loading: submitting }] = useMutation(SIGN_UP, {
     refetchQueries: ['Me'],
@@ -56,6 +59,13 @@ export function SignupForm({ next }: { next: string }) {
   const emailInvalid = trimmed.length > 0 && !isValidLocalPart(trimmed)
   const ready =
     trimmed !== '' && !emailInvalid && departmentId && admissionYear && grade && budgetValue
+  // 코드를 보낸 이메일 그대로일 때만 코드 입력 단계
+  const sent = email.sentTo !== null && email.sentTo === trimmed
+  const sendCode = () => {
+    setServerError(null)
+    setCode('')
+    email.send(trimmed).catch((error) => setServerError(errorMessage(error)))
+  }
 
   return (
     <form
@@ -64,11 +74,13 @@ export function SignupForm({ next }: { next: string }) {
       onSubmit={(e) => {
         e.preventDefault()
         setEmailTouched(true)
-        if (!ready || submitting) return
-        // TODO: Supabase 를 붙이면 바로 로그인하지 않고 메일 링크를 보낸다
+        if (!ready || submitting || email.sending) return
+        if (!sent) return sendCode()
+        if (code.length !== CODE_LENGTH) return
         setServerError(null)
         signUp({
           variables: {
+            code,
             input: {
               emailId: trimmed,
               departmentId,
@@ -156,12 +168,28 @@ export function SignupForm({ next }: { next: string }) {
         )}
       </section>
 
+      {sent && (
+        <section className="border-t border-line pt-8">
+          <EmailCodeField
+            emailId={trimmed}
+            value={code}
+            onChange={(value) => {
+              setCode(value)
+              setServerError(null)
+            }}
+            cooldown={email.cooldown}
+            sending={email.sending}
+            onResend={sendCode}
+          />
+        </section>
+      )}
+
       <button
         type="submit"
-        disabled={!ready || submitting}
+        disabled={!ready || submitting || email.sending || (sent && code.length !== CODE_LENGTH)}
         className="h-13 w-full rounded-full bg-navy text-[16px] font-semibold text-white transition-colors hover:bg-[#002a5a] disabled:cursor-not-allowed disabled:bg-[#c5cfdd]"
       >
-        {submitting ? '가입하는 중' : '가입하기'}
+        {!sent ? (email.sending ? '인증 코드 보내는 중' : '인증 코드 받기') : submitting ? '가입하는 중' : '가입하기'}
       </button>
 
       {serverError && (

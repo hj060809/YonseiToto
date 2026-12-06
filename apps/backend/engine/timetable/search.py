@@ -9,7 +9,7 @@
          - 듣고 싶은 과목: 1층 (넣지 않기 또는 분반 하나)
        필수 묶음은 고를 수 있는 분반이 적은 것부터 (막히는 것을 일찍 안다), 듣고 싶은 과목은 중요도 큰 것부터.
     2. 상태 = 지금까지 고른 분반들. 층마다 모든 상태를 가능한 선택으로 넓힌다.
-       어기면 버린다: 시간 겹침, 같은 과목 두 번, 최대 학점 초과.
+       어기면 버린다: 시간 겹침, 같은 날 다른 캠퍼스, 같은 과목 두 번, 최대 학점 초과.
     3. 넓힌 상태를 점수(아래)로 줄 세워 위에서 beam_width 개만 남긴다. 탐색 양이 층 수 × 빔 폭으로 묶인다.
     4. 학점 채우기: 고른 과목만으로 목표 학점(fill_to)에 못 미치면, 빔에서 서로 다른 상위 상태 fill_from 개마다
        채울 과목(fillers, 서비스가 고른 후보 분반)을 하나씩 더한다. 첫 과목만 상위 fill_branch 개로 갈라
@@ -23,7 +23,7 @@
     항목 점수 (0~1)
         admission   첫 버전 대리값: 과목이 적을수록 과목당 마일리지가 많다 → min(1, 예산/과목 수/36).
                     진짜 합격 확률은 bet 곡선으로 바꿀 자리
-        rating      강의평 데이터가 없어 0.5 (중립)
+        rating      학생 선호도: 고른 분반들의 Section.rating 평균 (모르면 0.5)
         location    같은 날 이어지는 수업 사이 거리 + 앵커까지 거리. 가까울수록 1. 건물 좌표가 없으면 0.5
         time        피하고 싶은 칸에 든 비율은 깎고, 좋은 칸에 든 비율은 더한다
         free_day    고른 공강 요일을 지켰는지, 수업 없는 평일 수
@@ -51,11 +51,32 @@ def _bit(slot: TimeSlot) -> int:
     return 1 << (slot.day * 16 + slot.period)
 
 
-def _mask(section: Section) -> int:
+# 캠퍼스·요일 칸은 시간 칸 (요일 × 16) 뒤에 둔다. 요일마다 캠퍼스 번호 칸 CAMPUS_SLOTS 개
+CAMPUS_BASE = 7 * 16
+CAMPUS_SLOTS = 16
+
+
+def _campus_bit(day: int, campus: int) -> int:
+    return 1 << (CAMPUS_BASE + day * CAMPUS_SLOTS + campus)
+
+
+def _mask(section: Section, campuses: set[int]) -> tuple[int, int]:
+    """(넣을 때 더하는 칸, 이미 있으면 못 넣는 칸).
+
+    시간 칸은 둘 다 같다. 캠퍼스를 알면 수업이 있는 요일마다
+    더하는 칸에는 그 캠퍼스를, 못 넣는 칸에는 다른 캠퍼스들을 둔다 (같은 날 다른 캠퍼스 금지).
+    겹쳐도 되는 칸 (overlap_times) 의 요일은 보지 않는다.
+    """
     m = 0
     for t in section.times:
         m |= _bit(t)
-    return m
+    add = check = m
+    if section.campus is not None:
+        for day in {t.day for t in section.times}:
+            add |= _campus_bit(day, section.campus)
+            for other in campuses - {section.campus}:
+                check |= _campus_bit(day, other)
+    return add, check
 
 
 @dataclass(frozen=True)
@@ -135,8 +156,8 @@ def _expand(state: _State, layer: _Layer, sections, masks, request: ResolvedRequ
             continue
         if layer.ordered and course <= last_course:
             continue
-        m = masks[key]
-        if m & state.mask:
+        m, check = masks[key]
+        if check & state.mask:
             continue
         credits = state.credits + sections[key].credits
         if credits > request.maxCredits:
@@ -170,7 +191,7 @@ def score(keys, sections: dict[tuple[int, int], Section], request: ResolvedReque
     parts: dict[str, float] = {}
     n = max(len(chosen), 1)
     parts[Priority.ADMISSION.value] = min(1.0, (budget / n) / MAX_MILEAGE_PER_COURSE) if budget else 0.5
-    parts[Priority.RATING.value] = 0.5
+    parts[Priority.RATING.value] = sum(s.rating for s in chosen) / len(chosen) if chosen else 0.5
 
     # 시간: 피하고 싶은 칸은 깎고 좋은 칸은 더한다
     if slots and (pref.avoidSlots or pref.preferredSlots):
@@ -245,12 +266,12 @@ def _fill(state: _State, tiers: list[list[tuple[int, int]]], by_key, masks, requ
     while state.credits < fill_to:
         best, best_score = None, float("-inf")
         for key in next((t for t in tiers if any(_fits(state, k, by_key, masks, request) for k in t)), []):
-            if key[0] in state.courses or masks[key] & state.mask:
+            if key[0] in state.courses or masks[key][1] & state.mask:
                 continue
             credits = state.credits + by_key[key].credits
             if credits > request.maxCredits:
                 continue
-            nxt = _State(state.keys + (key,), state.courses | {key[0]}, state.mask | masks[key],
+            nxt = _State(state.keys + (key,), state.courses | {key[0]}, state.mask | masks[key][0],
                          credits, state.wanted, state.last)
             value = rank(nxt)
             if value > best_score:
@@ -262,7 +283,7 @@ def _fill(state: _State, tiers: list[list[tuple[int, int]]], by_key, masks, requ
 
 
 def _add(state: _State, key, by_key, masks) -> _State:
-    return _State(state.keys + (key,), state.courses | {key[0]}, state.mask | masks[key],
+    return _State(state.keys + (key,), state.courses | {key[0]}, state.mask | masks[key][0],
                   state.credits + by_key[key].credits, state.wanted, state.last)
 
 
@@ -282,7 +303,7 @@ def _first_picks(state: _State, tiers, by_key, masks, request: ResolvedRequest, 
 
 
 def _fits(state: _State, key, by_key, masks, request: ResolvedRequest) -> bool:
-    return (key[0] not in state.courses and not masks[key] & state.mask
+    return (key[0] not in state.courses and not masks[key][1] & state.mask
             and state.credits + by_key[key].credits <= request.maxCredits)
 
 
@@ -297,7 +318,8 @@ def search(request: ResolvedRequest, sections: list[Section], budget: int | None
     fill_to: 채울 목표 학점. None 이면 채우지 않는다.
     """
     by_key = {s.key: s for s in sections if s.times or s.overlap_times}
-    masks = {k: _mask(s) for k, s in by_key.items()}
+    campuses = {s.campus for s in by_key.values() if s.campus is not None}
+    masks = {k: _mask(s, campuses) for k, s in by_key.items()}
     groups = [*request.required, *request.optional]
     layers = _layers(request, by_key)
 
@@ -311,7 +333,8 @@ def search(request: ResolvedRequest, sections: list[Section], budget: int | None
             nxt += _expand(state, layer, by_key, masks, request, groups)
         if not nxt:
             label = groups[layer.group].label
-            return SearchResult([], f"{label}을(를) 다른 과목과 시간이 겹치지 않게 넣을 수 없어요.")
+            return SearchResult([], f"{label}을(를) 다른 과목과 시간이 겹치지 않게"
+                                    " (같은 날 다른 캠퍼스 수업 없이) 넣을 수 없어요.")
         # 같은 분반 조합은 하나만
         unique = {tuple(sorted(s.keys)): s for s in nxt}
         beam = sorted(unique.values(), key=rank, reverse=True)[:beam_width]

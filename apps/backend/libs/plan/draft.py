@@ -50,6 +50,7 @@ class Shown:
     entry: Entry
     section: object  # engine Section
     title: str
+    detail: engine_request.Detail | None = None
 
 
 async def list_for(db: AsyncSession, user: User) -> list[SemesterTimetable]:
@@ -96,7 +97,7 @@ async def details(db: AsyncSession, entries: list[Entry]) -> list[Shown]:
     loaded = await _loaded(db)
     by_key = {s.key: s for s in loaded.sections}
     return [
-        Shown(e, by_key[k], loaded.titles.get(k, str(e.course_code_id)))
+        Shown(e, by_key[k], loaded.titles.get(k, str(e.course_code_id)), loaded.details.get(k))
         for e in entries
         if (k := (e.course_code_id, e.division)) in by_key
     ]
@@ -112,6 +113,7 @@ async def divisions(db: AsyncSession, course_code_id: int) -> list[Shown]:
             Entry(s.course_code, s.division),
             s,
             loaded.titles.get(s.key, str(s.course_code)),
+            loaded.details.get(s.key),
         )
         for s in found
     ]
@@ -141,6 +143,8 @@ async def _check(
     shown = await details(db, entries)
     if len(shown) != len(entries):
         raise BusinessException("이번 학기에 열리지 않는 분반이 있어요.", "UNKNOWN_SECTION")
+    # 시간 겹침만 막는다. 같은 날 다른 캠퍼스 수업은 엔진 추천에서만 빼고,
+    # 직접 고칠 때는 넣을 수 있다
     taken: dict = {}
     for s in shown:
         for t in s.section.times:
