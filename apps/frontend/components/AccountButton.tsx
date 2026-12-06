@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@apollo/client/react'
 import Link from 'next/link'
 import { LOG_OUT } from '@/graphql/client/auth/mutations'
 import { ME } from '@/graphql/client/auth/queries'
-import { LOGIN_HREF } from '@/libs/routes'
+import { LOGIN_HREF, MY_HREF } from '@/libs/routes'
 
 function UserIcon() {
   return (
@@ -38,7 +38,15 @@ export function AccountButton() {
 
   return (
     <div className="flex items-center gap-1">
-      <span className="hidden px-2 text-[14px] text-muted md:inline">{me.email.split('@')[0]}</span>
+      <Link
+        href={MY_HREF}
+        aria-label="마이 페이지"
+        title="마이 페이지"
+        className="flex h-10 items-center gap-1.5 rounded-full px-2.5 text-[14px] text-muted transition-colors hover:bg-sky hover:text-ink"
+      >
+        <UserIcon />
+        <span className="hidden md:inline">{me.email.split('@')[0]}</span>
+      </Link>
       <button
         type="button"
         disabled={loading}

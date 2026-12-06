@@ -1,9 +1,9 @@
 'use client'
 
-import { skipToken, useMutation, useQuery } from '@apollo/client/react'
+import { skipToken, useApolloClient, useMutation, useQuery } from '@apollo/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TimetableDraftQuery } from '@/__generated__/graphql'
 import {
   colorMap,
@@ -16,51 +16,177 @@ import {
 } from '@/components/timetable/shared'
 import { ME } from '@/graphql/client/auth/queries'
 import { SEARCH_COURSES } from '@/graphql/client/plan/queries'
-import { SAVE_TIMETABLE_DRAFT } from '@/graphql/client/timetable/mutations'
-import { COURSE_SECTIONS, TIMETABLE_DRAFT } from '@/graphql/client/timetable/queries'
+import {
+  CREATE_TIMETABLE_DRAFT,
+  RENAME_TIMETABLE_DRAFT,
+  SAVE_TIMETABLE_DRAFT,
+} from '@/graphql/client/timetable/mutations'
+import {
+  COURSE_SECTIONS,
+  TIMETABLE_DRAFT,
+  TIMETABLE_DRAFT_PREVIEW,
+  TIMETABLE_DRAFTS,
+} from '@/graphql/client/timetable/queries'
 import { errorMessage } from '@/libs/graphqlError'
-import { EDIT_HREF, LOGIN_HREF, MILEAGE_HREF, RESULTS_HREF } from '@/libs/routes'
+import {
+  clearNewTimetable,
+  type NewTimetable,
+  readNewTimetable,
+  saveNewTimetableOnExit,
+  writeNewTimetable,
+} from '@/libs/newTimetable'
+import { editHref, LOGIN_HREF, mileageHref, NEW_TIMETABLE_HREF, RESULTS_HREF } from '@/libs/routes'
 
 type Draft = TimetableDraftQuery['timetableDraft']
 type Course = Draft['courses'][number]
 
-/** 후보에서 고른 시간표를 직접 고친다. 바꿀 때마다 바로 저장한다. */
-export function TimetableEditor() {
+/**
+ * 내 시간표 하나(id)를 직접 고친다. 바꿀 때마다 바로 저장한다.
+ * fresh 면 후보에서 고른, 아직 저장하지 않은 시간표다. 이 화면을 나갈 때 내 시간표로 저장한다.
+ */
+export function TimetableEditor({ id, fresh = false }: { id: number | null; fresh?: boolean }) {
   const router = useRouter()
   const me = useQuery(ME)
   const loggedOut = !me.loading && !me.data?.me
   const draft = useQuery(
     TIMETABLE_DRAFT,
-    me.data?.me ? { fetchPolicy: 'network-only' } : skipToken,
+    me.data?.me && id && !fresh ? { variables: { id }, fetchPolicy: 'network-only' } : skipToken,
+  )
+  const client = useApolloClient()
+  // 새 시간표. sessionStorage 는 브라우저에서만 읽을 수 있다. undefined: 아직 안 읽음
+  const [pending, setPending] = useState<NewTimetable | null | undefined>(undefined)
+  const user = me.data?.me
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!fresh || !user || opened.current) return
+    opened.current = true
+    const value = readNewTimetable()
+    if (!value) return setPending(null)
+    // 분반 구성이 같은 시간표가 이미 있으면 (같은 후보를 다시 골랐거나, 나가면서 저장한 뒤 새로 고침)
+    // 새로 만들지 않고 그것을 연다
+    client
+      .query({ query: TIMETABLE_DRAFTS, fetchPolicy: 'network-only' })
+      .then((r) => {
+        const found = r.data?.timetableDrafts.find((d) => sameSections(d.courses, value.sections))
+        if (!found) return setPending(value)
+        clearNewTimetable()
+        router.replace(editHref(found.id))
+      })
+      .catch(() => setPending(value))
+  }, [fresh, user, client, router])
+  const preview = useQuery(
+    TIMETABLE_DRAFT_PREVIEW,
+    user && fresh && pending ? { variables: pending, fetchPolicy: 'network-only' } : skipToken,
   )
 
   useEffect(() => {
-    if (loggedOut) router.replace(`${LOGIN_HREF}?next=${encodeURIComponent(EDIT_HREF)}`)
-  }, [loggedOut, router])
+    if (loggedOut) {
+      const here = fresh ? NEW_TIMETABLE_HREF : id ? editHref(id) : RESULTS_HREF
+      router.replace(`${LOGIN_HREF}?next=${encodeURIComponent(here)}`)
+    }
+  }, [loggedOut, router, id, fresh])
+
+  if (fresh) {
+    if (pending === null || preview.error) {
+      return <Missing message={preview.error ? errorMessage(preview.error) : null} />
+    }
+    const info = preview.data?.timetableDraftPreview
+    if (!pending || !info) return <p className="mt-8 text-[14px] text-muted">불러오는 중이에요.</p>
+    return <Editor info={info} fresh={pending} />
+  }
 
   const info = draft.data?.timetableDraft
-  if (draft.error) {
-    return <p className="mt-8 text-[14px] text-[#c2410c]">{errorMessage(draft.error)}</p>
-  }
+  if (!id || draft.error) return <Missing message={draft.error ? errorMessage(draft.error) : null} />
   if (!info) return <p className="mt-8 text-[14px] text-muted">불러오는 중이에요.</p>
-  if (!info.exists) {
-    return (
-      <div className="mt-10 flex flex-col items-start gap-4">
-        <p className="text-[15px] text-muted">아직 고를 시간표가 없어요. 후보에서 하나를 골라 주세요.</p>
-        <Link
-          href={RESULTS_HREF}
-          className="inline-flex h-11 items-center rounded-full bg-navy px-6 text-[15px] font-semibold text-white"
-        >
-          후보 보러 가기
-        </Link>
-      </div>
-    )
-  }
-  return <Editor info={info} />
+  return <Editor key={info.id} info={info} fresh={null} />
 }
 
-function Editor({ info }: { info: Draft }) {
+/** 분반 구성(과목, 분반)이 같은가. 순서와 출처는 보지 않는다 */
+export function sameSections(
+  a: { courseCodeId: number; division: number }[],
+  b: { courseCodeId: number; division: number }[],
+) {
+  const key = (x: { courseCodeId: number; division: number }) => `${x.courseCodeId}-${x.division}`
+  const left = new Set(a.map(key))
+  return left.size === new Set(b.map(key)).size && b.every((x) => left.has(key(x)))
+}
+
+function Missing({ message }: { message: string | null }) {
+  return (
+    <div className="mt-10 flex flex-col items-start gap-4">
+      <p className="text-[15px] text-muted">{message ?? '고칠 시간표를 골라 주세요.'}</p>
+      <Link
+        href={RESULTS_HREF}
+        className="inline-flex h-11 items-center rounded-full bg-navy px-6 text-[15px] font-semibold text-white"
+      >
+        내 시간표와 후보 보러 가기
+      </Link>
+    </div>
+  )
+}
+
+/** 시간표 이름. 눌러서 바꾼다 (마이 페이지에서도 쓴다) */
+export function NameField({ id, name }: { id: number; name: string }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(name)
+  const [error, setError] = useState<string | null>(null)
+  const [rename, { loading }] = useMutation(RENAME_TIMETABLE_DRAFT)
+  const submit = () => {
+    if (value.trim() === name) return setEditing(false)
+    rename({ variables: { id, name: value } })
+      .then(() => {
+        setEditing(false)
+        setError(null)
+      })
+      .catch((e) => setError(errorMessage(e)))
+  }
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setValue(name)
+          setEditing(true)
+        }}
+        title="이름 바꾸기"
+        className="text-[14px] font-semibold text-navy hover:underline"
+      >
+        {name}
+      </button>
+    )
+  }
+  return (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <input
+        // biome-ignore lint/a11y/noAutofocus: 이름 바꾸기를 누른 직후
+        autoFocus
+        value={value}
+        maxLength={40}
+        aria-label="시간표 이름"
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}
+        className="h-8 w-48 rounded-[8px] border border-line px-2 text-[14px] text-ink focus:border-navy"
+      />
+      <button type="submit" disabled={loading} className="text-[13px] font-semibold text-navy">
+        저장
+      </button>
+      <button type="button" onClick={() => setEditing(false)} className="text-[13px] text-muted">
+        취소
+      </button>
+      {error && <span className="text-[12px] text-[#c2410c]">{error}</span>}
+    </form>
+  )
+}
+
+function Editor({ info, fresh }: { info: Draft; fresh: NewTimetable | null }) {
   const router = useRouter()
+  const client = useApolloClient()
   const [courses, setCourses] = useState<Course[]>(info.courses)
   const [selected, setSelected] = useState<number | null>(null)
   const [preview, setPreview] = useState<GridCourse | null>(null)
@@ -68,7 +194,9 @@ function Editor({ info }: { info: Draft }) {
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(true)
   const [save, { loading: saving }] = useMutation(SAVE_TIMETABLE_DRAFT)
+  const [create] = useMutation(CREATE_TIMETABLE_DRAFT, { refetchQueries: ['TimetableDrafts'] })
   const [confirming, setConfirming] = useState(false)
+  const [leaving, setLeaving] = useState(false)
 
   const credits = courses.reduce((sum, c) => sum + c.credits, 0)
   const over = credits - info.maxCredits
@@ -78,13 +206,30 @@ function Editor({ info }: { info: Draft }) {
   const sections = (list: Course[]) =>
     list.map((c) => ({ courseCodeId: c.courseCodeId, division: c.division, source: c.source }))
 
-  // 바꾼 것을 바로 보여 주고 저장한다. 서버가 거절하면 되돌린다
+  // 새 시간표: 나갈 때 저장할 내용. 이미 저장했으면 null
+  const unsaved = useRef<NewTimetable | null>(fresh)
+
+  // 바꾼 것을 바로 보여 주고 저장한다. 새 시간표는 저장하지 않고 점검만 한다.
+  // 서버가 거절하면 되돌린다
   const commit = (next: Course[]) => {
     const before = courses
     setCourses(next)
     setError(null)
     setSaved(false)
-    save({ variables: { sections: sections(next), candidate: info.candidate } })
+    const check = unsaved.current
+      ? client
+          .query({
+            query: TIMETABLE_DRAFT_PREVIEW,
+            variables: { sections: sections(next), candidate: unsaved.current.candidate },
+            fetchPolicy: 'network-only',
+          })
+          .then(() => {
+            if (!unsaved.current) return
+            unsaved.current = { ...unsaved.current, sections: sections(next) }
+            writeNewTimetable(unsaved.current)
+          })
+      : save({ variables: { id: info.id, sections: sections(next) } })
+    check
       .then(() => setSaved(true))
       .catch((e) => {
         setCourses(before)
@@ -92,6 +237,51 @@ function Editor({ info }: { info: Draft }) {
         setError(errorMessage(e))
       })
   }
+
+  // 내 시간표로 저장하고 id 를 돌려준다. 새 시간표는 이때 처음 만든다
+  const persist = (confirm: boolean): Promise<number> => {
+    const pending = unsaved.current
+    if (!pending) {
+      return save({ variables: { id: info.id, sections: sections(courses), confirm } }).then(
+        () => info.id,
+      )
+    }
+    unsaved.current = null
+    return create({ variables: { ...pending, confirm } })
+      .then((r) => {
+        const id = r.data?.createTimetableDraft.id
+        if (!id) throw new Error('시간표를 저장하지 못했어요.')
+        clearNewTimetable()
+        return id
+      })
+      .catch((e) => {
+        unsaved.current = pending
+        throw e
+      })
+  }
+
+  // 새 시간표: 다른 화면으로 가면(내비게이션 링크 등) 그때 저장한다.
+  // 개발 모드는 effect 를 한 번 껐다 켜므로, 정말 사라졌을 때만 저장하도록 한 박자 기다린다
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    const onExit = () => {
+      if (unsaved.current) saveNewTimetableOnExit(unsaved.current)
+    }
+    window.addEventListener('pagehide', onExit)
+    return () => {
+      mounted.current = false
+      window.removeEventListener('pagehide', onExit)
+      setTimeout(() => {
+        const pending = unsaved.current
+        if (mounted.current || !pending) return
+        unsaved.current = null
+        create({ variables: pending })
+          .then(() => clearNewTimetable())
+          .catch(() => {})
+      })
+    }
+  }, [create])
 
   const remove = (id: number) => {
     commit(courses.filter((c) => c.courseCodeId !== id))
@@ -116,15 +306,25 @@ function Editor({ info }: { info: Draft }) {
       <section className="rounded-[20px] border border-line bg-white p-5 shadow-[0_8px_30px_rgba(0,40,90,0.06)] md:px-7 md:py-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-[22px] font-bold tracking-[-0.02em] text-ink">
-              {info.candidate && <span className="text-navy">{info.candidate}안 · </span>}
+            {fresh ? (
+              <p className="text-[14px] font-semibold text-navy">{info.name}</p>
+            ) : (
+              <NameField id={info.id} name={info.name} />
+            )}
+            <h2 className="mt-0.5 text-[22px] font-bold tracking-[-0.02em] text-ink">
               <span className={over > 0 ? 'text-[#c2410c]' : ''}>{credits}학점</span>
               <span className="text-[15px] font-semibold text-muted"> / 최대 {info.maxCredits}</span>
               {' · '}
               {courses.length}과목
             </h2>
             <p className="mt-0.5 text-[13px] text-muted" aria-live="polite">
-              {saving || !saved ? '저장하는 중…' : '바꿀 때마다 저장돼요. 과목 칸을 누르면 분반을 바꾸거나 뺄 수 있어요.'}
+              {saving || !saved
+                ? fresh
+                  ? '확인하는 중…'
+                  : '저장하는 중…'
+                : fresh
+                  ? '이 화면을 나가면 내 시간표에 저장돼요. 과목 칸을 누르면 분반을 바꾸거나 뺄 수 있어요.'
+                  : '바꿀 때마다 저장돼요. 과목 칸을 누르면 분반을 바꾸거나 뺄 수 있어요.'}
             </p>
           </div>
           <ul className="flex flex-wrap gap-1.5">
@@ -236,27 +436,34 @@ function Editor({ info }: { info: Draft }) {
         </div>
       </section>
 
-      {info.fake && (
-        <p className="rounded-[12px] bg-[#f5f7fa] p-4 text-[13px] leading-[1.7] text-muted">
-          테스트용 가짜 강의 시간으로 만든 시간표예요. 실제 시간과 달라요.
-        </p>
-      )}
-
       <div className="flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center">
         <Link
           href={RESULTS_HREF}
+          onClick={(e) => {
+            // 새 시간표는 저장을 마친 뒤 넘어가야 목록에 바로 보인다
+            if (!unsaved.current) return
+            e.preventDefault()
+            setLeaving(true)
+            setError(null)
+            persist(false)
+              .then(() => router.push(RESULTS_HREF))
+              .catch((err) => {
+                setLeaving(false)
+                setError(errorMessage(err))
+              })
+          }}
           className="flex h-13 items-center justify-center rounded-full border border-[#d9dfe8] px-8 text-[16px] text-ink transition-colors hover:border-navy"
         >
-          후보 다시 보기
+          {leaving ? '저장하는 중' : fresh ? '저장하고 내 시간표·후보 보기' : '내 시간표·후보 보기'}
         </Link>
         <button
           type="button"
-          disabled={!courses.length || saving || confirming}
+          disabled={!courses.length || saving || !saved || confirming || leaving}
           onClick={() => {
             setConfirming(true)
             setError(null)
-            save({ variables: { sections: sections(courses), candidate: info.candidate, confirm: true } })
-              .then(() => router.push(MILEAGE_HREF))
+            persist(true)
+              .then((id) => router.push(mileageHref(id)))
               .catch((e) => {
                 setConfirming(false)
                 setError(errorMessage(e))

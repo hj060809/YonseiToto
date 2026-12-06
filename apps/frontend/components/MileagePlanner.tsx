@@ -9,9 +9,9 @@ import { SourceBadge, slotText, WeekGrid } from '@/components/timetable/shared'
 import { ME } from '@/graphql/client/auth/queries'
 import { SAVE_MILEAGE } from '@/graphql/client/mileage/mutations'
 import { MILEAGE_PLAN } from '@/graphql/client/mileage/queries'
-import { TIMETABLE_DRAFT } from '@/graphql/client/timetable/queries'
+import { TIMETABLE_DRAFTS } from '@/graphql/client/timetable/queries'
 import { errorMessage } from '@/libs/graphqlError'
-import { EDIT_HREF, LOGIN_HREF, MILEAGE_HREF, RESULTS_HREF } from '@/libs/routes'
+import { editHref, LOGIN_HREF, MILEAGE_HREF, mileageHref, RESULTS_HREF } from '@/libs/routes'
 
 type Plan = MileagePlanQuery['mileagePlan']
 type Course = Plan['courses'][number]
@@ -21,48 +21,79 @@ const keyOf = (c: { courseCodeId: number; division: number }) => `${c.courseCode
 const chance = (c: Course, m: number) => (m > 0 ? (c.curve[Math.min(m, c.curve.length) - 1] ?? 0) : 0)
 const pct = (p: number) => `${Math.round(p * 100)}%`
 
-/** 6단계: 확정한 시간표의 과목에 마일리지를 나눈다. 추천에서 시작해 직접 고칠 수 있다. */
-export function MileagePlanner() {
+/** 6단계: 확정한 시간표(id)의 과목에 마일리지를 나눈다. 추천에서 시작해 직접 고칠 수 있다.
+ * id 가 없으면 가장 최근에 확정한 시간표로 간다. */
+export function MileagePlanner({ id }: { id: number | null }) {
   const router = useRouter()
   const me = useQuery(ME)
   const loggedOut = !me.loading && !me.data?.me
-  const draft = useQuery(TIMETABLE_DRAFT, me.data?.me ? { fetchPolicy: 'network-only' } : skipToken)
-  const info = draft.data?.timetableDraft
-  const confirmed = !!info?.confirmed && info.courses.length > 0
-  const plan = useQuery(MILEAGE_PLAN, confirmed ? { fetchPolicy: 'network-only' } : skipToken)
+  const list = useQuery(TIMETABLE_DRAFTS, me.data?.me ? { fetchPolicy: 'network-only' } : skipToken)
+  const drafts = list.data?.timetableDrafts
+  const ready = drafts?.filter((d) => d.confirmed && d.courses.length > 0) ?? []
+  const current = drafts?.find((d) => d.id === id)
+  const confirmed = !!current?.confirmed && current.courses.length > 0
+  const plan = useQuery(
+    MILEAGE_PLAN,
+    id && confirmed ? { variables: { timetableId: id }, fetchPolicy: 'network-only' } : skipToken,
+  )
+  const fallback = !id && ready[0] ? ready[0].id : null
 
   useEffect(() => {
     if (loggedOut) router.replace(`${LOGIN_HREF}?next=${encodeURIComponent(MILEAGE_HREF)}`)
   }, [loggedOut, router])
+  useEffect(() => {
+    if (fallback) router.replace(mileageHref(fallback))
+  }, [fallback, router])
 
-  const error = draft.error ?? plan.error
+  const error = list.error ?? plan.error
   if (error) return <p className="mt-8 text-[14px] text-[#c2410c]">{errorMessage(error)}</p>
-  if (!info) return <p className="mt-8 text-[14px] text-muted">불러오는 중이에요.</p>
+  if (!drafts || fallback) return <p className="mt-8 text-[14px] text-muted">불러오는 중이에요.</p>
   if (!confirmed) {
     return (
       <div className="mt-10 flex flex-col items-start gap-4">
         <p className="text-[15px] text-muted">
-          먼저 시간표를 골라 고친 뒤 &lsquo;이 시간표로 마일리지 배분하기&rsquo;를 눌러 주세요.
+          {id && !current
+            ? '시간표를 찾을 수 없어요.'
+            : '먼저 시간표를 골라 고친 뒤 ‘이 시간표로 마일리지 배분하기’를 눌러 주세요.'}
         </p>
         <Link
-          href={info.exists ? EDIT_HREF : RESULTS_HREF}
+          href={current ? editHref(current.id) : RESULTS_HREF}
           className="inline-flex h-11 items-center rounded-full bg-navy px-6 text-[15px] font-semibold text-white"
         >
-          {info.exists ? '시간표 고치러 가기' : '후보 보러 가기'}
+          {current ? '시간표 고치러 가기' : '내 시간표와 후보 보러 가기'}
         </Link>
       </div>
     )
   }
-  if (!plan.data) {
-    return (
-      <div className="mt-16 flex flex-col items-center gap-4 py-16" aria-live="polite">
-        <span className="size-10 animate-spin rounded-full border-4 border-[#e8eef7] border-t-navy" />
-        <p className="text-[15px] text-muted">지난 학기 기록으로 합격 확률을 계산하는 중이에요.</p>
-        <p className="text-[13px] text-[#a0a8b6]">서버를 막 켰다면 처음 한 번은 20초쯤 걸려요.</p>
-      </div>
-    )
-  }
-  return <Planner plan={plan.data.mileagePlan} />
+  return (
+    <>
+      {ready.length > 1 && (
+        <nav aria-label="배분할 시간표" className="mt-4 flex flex-wrap gap-2">
+          {ready.map((d) => (
+            <Link
+              key={d.id}
+              href={mileageHref(d.id)}
+              aria-current={d.id === id ? 'page' : undefined}
+              className={`rounded-full px-4 py-2 text-[13px] font-semibold ${
+                d.id === id ? 'bg-navy text-white' : 'bg-[#eef1f5] text-ink hover:bg-[#e2e8f0]'
+              }`}
+            >
+              {d.name} · {d.credits}학점
+            </Link>
+          ))}
+        </nav>
+      )}
+      {plan.data && id ? (
+        <Planner key={id} timetableId={id} plan={plan.data.mileagePlan} />
+      ) : (
+        <div className="mt-16 flex flex-col items-center gap-4 py-16" aria-live="polite">
+          <span className="size-10 animate-spin rounded-full border-4 border-[#e8eef7] border-t-navy" />
+          <p className="text-[15px] text-muted">지난 학기 기록으로 합격 확률을 계산하는 중이에요.</p>
+          <p className="text-[13px] text-[#a0a8b6]">서버를 막 켰다면 처음 한 번은 20초쯤 걸려요.</p>
+        </div>
+      )}
+    </>
+  )
 }
 
 // 합격 확률 구간 → 시간표 칸 색. 색만으로 읽지 않게 칸에 % 숫자도 쓴다
@@ -74,7 +105,7 @@ const BANDS = [
 const NONE = { label: '신청 안 함 (0점)', cls: 'bg-[#f1f4f8] text-[#5b6474] border-[#a0a8b6]', dot: '#a0a8b6', ink: '#5b6474' }
 const bandOf = (p: number) => BANDS.find((b) => p >= b.min) ?? NONE
 
-function Planner({ plan }: { plan: Plan }) {
+function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
   const initial = () =>
     Object.fromEntries(plan.courses.map((c) => [keyOf(c), c.saved ?? c.recommended]))
   const [bids, setBids] = useState<Record<string, number>>(initial)
@@ -152,6 +183,7 @@ function Planner({ plan }: { plan: Plan }) {
             onClick={() => {
               save({
                 variables: {
+                  timetableId,
                   bids: plan.courses.map((c) => ({
                     courseCodeId: c.courseCodeId,
                     division: c.division,
@@ -229,7 +261,7 @@ function Planner({ plan }: { plan: Plan }) {
         {plan.standardUsed.length > 0 &&
           ` ${plan.standardUsed.join(', ')}을 몰라 보통 학생 값으로 계산했어요.`}
         {plan.missing.length > 0 && ` 개설 정보가 없어 뺀 과목: ${plan.missing.join(', ')}.`}{' '}
-        <Link href={EDIT_HREF} className="underline hover:text-navy">
+        <Link href={editHref(timetableId)} className="underline hover:text-navy">
           시간표 고치기
         </Link>
       </p>

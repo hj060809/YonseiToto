@@ -119,7 +119,7 @@ C_CREDITS = 6           # 학점
 C_TARGET_GRADE = 7      # 대상 학년이 하나면 그 학년, 여러 학년이면 NaN
 C_CAPACITY = 8          # 정원
 C_MAX_MILEAGE = 9       # 과목 마일리지 상한
-C_MAJOR_QUOTA = 10      # 전공자 정원 비율 (%)
+C_MAJOR_QUOTA = 10      # 전공자 정원 (명)
 C_QUOTA_2 = 11          # 2학년 정원 (0 = 학년 정원 없음). 3학년은 +1, 4학년은 +2 열
 N_C = 14
 
@@ -128,7 +128,7 @@ def _course_rows(semester: int, courses: list[Course]) -> list[tuple]:
     return [(semester, c.course_code, section_id(c.course_code, c.division),
              c.departure, c.classification, c.college, c.credits,
              c.targetGrade[0] if len(c.targetGrade) == 1 else np.nan,
-             c.capacity, c.maxMileage, c.majorQuotaPercent,
+             c.capacity, c.maxMileage, c.majorQuota,
              *(c.gradeQuotas.get(g, 0) for g in GRADES))
             for c in courses]
 
@@ -327,7 +327,7 @@ F_MAJOR = 7                     # 그 과목 전공자면 1
 F_SPRING = 8                    # 학기 번호 % 2
 F_CAPACITY = 9                  # 정원
 F_MAX_MILEAGE = 10              # 과목 마일리지 상한
-F_MAJOR_QUOTA = 11              # 전공자 정원 비율 (%)
+F_MAJOR_QUOTA = 11              # 전공자 정원 (명)
 F_GRADE_QUOTA = 12              # 이 학년의 학년별 정원 (0 = 없음)
 F_GRADE_QUOTA_SHARE = 13        # 학년별 정원 ÷ 정원
 F_CREDITS = 14                  # 학점

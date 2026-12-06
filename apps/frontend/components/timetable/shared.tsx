@@ -1,7 +1,12 @@
 // 시간표 후보 화면과 시간표 고치기 화면이 같이 쓰는 것
 
-export type Slot = { day: number; period: number }
+// kind 가 'online' 이면 다른 수업과 겹쳐도 되는 동영상 강의 칸 (동영상콘텐츠 등). 겹침 검사에서 뺀다
+export type Slot = { day: number; period: number; kind?: string }
 export type GridCourse = { courseCodeId: number; division: number; title: string; times: Slot[] }
+
+export const isOnline = (t: Slot) => t.kind === 'online'
+/** 겹침 검사에 쓰는 칸 (동영상 강의 칸을 뺀다) */
+export const fixedSlots = (times: Slot[]) => times.filter((t) => !isOnline(t))
 
 export const DAYS = ['월', '화', '수', '목', '금', '토']
 
@@ -47,9 +52,15 @@ export function SourceBadge({ source }: { source: string }) {
   )
 }
 
-/** "월 3-4, 수 3" 처럼 강의 시간을 짧게 */
+/** "월 3-4, 수 3" 처럼 강의 시간을 짧게. 동영상 강의 칸은 뒤에 "동영상 화 14-15" 로 */
 export function slotText(times: Slot[]): string {
   if (!times.length) return '시간 미정'
+  const online = times.filter(isOnline)
+  const fixed = fixedSlots(times)
+  if (online.length) {
+    const video = `동영상 ${slotText(online.map(({ day, period }) => ({ day, period })))}`
+    return fixed.length ? `${slotText(fixed)} · ${video}` : video
+  }
   const byDay = new Map<number, number[]>()
   for (const t of times) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t.period])
   return [...byDay.entries()]
@@ -65,17 +76,19 @@ export function slotText(times: Slot[]): string {
 
 const key = (t: Slot) => t.day * 100 + t.period
 
-/** 두 시간 목록이 겹치는가 */
+/** 두 시간 목록이 겹치는가. 동영상 강의 칸은 겹쳐도 된다 */
 export const overlaps = (a: Slot[], b: Slot[]) => {
-  const set = new Set(a.map(key))
-  return b.some((t) => set.has(key(t)))
+  const set = new Set(fixedSlots(a).map(key))
+  return fixedSlots(b).some((t) => set.has(key(t)))
 }
 
-/** 같은 요일의 이어지는 교시를 한 덩어리로 */
+type Block<T> = { course: T; day: number; start: number; length: number }
+
+/** 같은 요일의 이어지는 교시를 한 덩어리로. 동영상 강의 칸은 빼고 묶는다 (시간표 아래 줄에 따로 쓴다) */
 function blocksOf<T extends { times: Slot[] }>(c: T) {
-  const out: { course: T; day: number; start: number; length: number }[] = []
+  const out: Block<T>[] = []
   const byDay = new Map<number, number[]>()
-  for (const t of c.times) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t.period])
+  for (const t of fixedSlots(c.times)) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t.period])
   for (const [day, periods] of byDay) {
     const sorted = [...periods].sort((a, b) => a - b)
     let start = sorted[0]
@@ -91,9 +104,14 @@ function blocksOf<T extends { times: Slot[] }>(c: T) {
   return out
 }
 
+/** 동영상 강의 칸만 "화 14-15" 처럼 */
+const onlineText = (times: Slot[]) =>
+  slotText(times.filter(isOnline).map(({ day, period }) => ({ day, period })))
+
 /**
  * 주간 시간표. 이어지는 교시는 한 덩어리로 그린다.
- * preview 는 넣어 보기 전 미리 보는 분반 (점선). 겹치는 칸은 빨갛게.
+ * preview 는 넣어 보기 전 미리 보는 분반 (점선). 겹치는 칸은 빨갛게 (동영상 강의 칸은 겹쳐도 된다).
+ * 동영상 강의 칸은 시간표 칸에 그리지 않고, 시간표 아래 줄에 과목 이름으로 늘어놓는다.
  * onSelect 가 있으면 과목 덩어리를 누를 수 있다.
  * render 를 주면 칸 안에 과목 이름 대신 그것을 그린다 (length: 이어지는 교시 수).
  */
@@ -114,106 +132,149 @@ export function WeekGrid<T extends GridCourse>({
   rowHeight?: string
   render?: (course: T, length: number) => React.ReactNode
 }) {
-  const slots = [...courses.flatMap((c) => c.times), ...(preview?.times ?? [])]
+  const slots = fixedSlots([...courses.flatMap((c) => c.times), ...(preview?.times ?? [])])
   const days = slots.some((t) => t.day === 5) ? 6 : 5
   const last = Math.max(9, ...slots.map((t) => t.period))
   const blocks = courses.flatMap((c) => blocksOf(c))
   const ghost = preview ? blocksOf(preview) : []
-  const taken = new Set(courses.filter((c) => c.courseCodeId !== preview?.courseCodeId).flatMap((c) => c.times.map(key)))
+  const taken = new Set(
+    courses.filter((c) => c.courseCodeId !== preview?.courseCodeId).flatMap((c) => fixedSlots(c.times).map(key)),
+  )
+  const online = courses.filter((c) => c.times.some(isOnline))
+  const ghostOnline =
+    preview && preview.times.some(isOnline) && !online.some((c) => c.courseCodeId === preview.courseCodeId)
+      ? preview
+      : null
 
   return (
-    <div
-      className="grid gap-[2px]"
-      style={{
-        gridTemplateColumns: `2.5rem repeat(${days}, minmax(0, 1fr))`,
-        gridTemplateRows: `auto repeat(${last}, minmax(${rowHeight}, auto))`,
-      }}
-    >
-      <span />
-      {DAYS.slice(0, days).map((d, i) => (
-        <span
-          key={d}
-          className="pb-1 text-center text-[13px] font-semibold text-ink"
-          style={{ gridColumn: i + 2, gridRow: 1 }}
-        >
-          {d}
-        </span>
-      ))}
-      {Array.from({ length: last }, (_, i) => i + 1).map((period) => (
-        <span
-          key={`h-${period}`}
-          className="pr-1.5 pt-0.5 text-right text-[11px] text-muted tabular-nums"
-          style={{ gridColumn: 1, gridRow: period + 1 }}
-        >
-          {period + 8}시
-        </span>
-      ))}
-      {Array.from({ length: last }, (_, i) => i + 1).flatMap((period) =>
-        Array.from({ length: days }, (_, day) => (
+    <div>
+      <div
+        // isolate: 칸의 z-index 가 시간표 밖(위에 붙는 내비게이션 등)과 겹치지 않게
+        className="isolate grid gap-[2px]"
+        style={{
+          gridTemplateColumns: `2.5rem repeat(${days}, minmax(0, 1fr))`,
+          gridTemplateRows: `auto repeat(${last}, minmax(${rowHeight}, auto))`,
+        }}
+      >
+        <span />
+        {DAYS.slice(0, days).map((d, i) => (
           <span
-            key={`c-${day}-${period}`}
-            className="rounded-[6px] bg-[#f5f7fa]"
-            style={{ gridColumn: day + 2, gridRow: period + 1 }}
-          />
-        )),
+            key={d}
+            className="pb-1 text-center text-[13px] font-semibold text-ink"
+            style={{ gridColumn: i + 2, gridRow: 1 }}
+          >
+            {d}
+          </span>
+        ))}
+        {Array.from({ length: last }, (_, i) => i + 1).map((period) => (
+          <span
+            key={`h-${period}`}
+            className="pr-1.5 pt-0.5 text-right text-[11px] text-muted tabular-nums"
+            style={{ gridColumn: 1, gridRow: period + 1 }}
+          >
+            {period + 8}시
+          </span>
+        ))}
+        {Array.from({ length: last }, (_, i) => i + 1).flatMap((period) =>
+          Array.from({ length: days }, (_, day) => (
+            <span
+              key={`c-${day}-${period}`}
+              className="rounded-[6px] bg-[#f5f7fa]"
+              style={{ gridColumn: day + 2, gridRow: period + 1 }}
+            />
+          )),
+        )}
+        {blocks.map((b) => {
+          const dim = preview && b.course.courseCodeId === preview.courseCodeId
+          const active = selected === b.course.courseCodeId
+          const cls = `z-10 overflow-hidden rounded-[6px] border-l-4 px-1.5 py-0.5 text-left text-[11px] leading-[1.25] sm:text-[12px] ${color.get(b.course.courseCodeId)} ${
+            dim ? 'opacity-30' : ''
+          } ${active ? 'ring-2 ring-navy ring-offset-1' : ''}`
+          const style = { gridColumn: b.day + 2, gridRow: `${b.start + 1} / span ${b.length}` }
+          const title = `${b.course.title} ${b.course.division}분반`
+          const label = render ? (
+            render(b.course, b.length)
+          ) : (
+            <span className="line-clamp-2 font-semibold">{b.course.title}</span>
+          )
+          const id = `${b.course.courseCodeId}-${b.day}-${b.start}`
+          return onSelect ? (
+            <button
+              type="button"
+              key={id}
+              title={title}
+              onClick={() => onSelect(b.course)}
+              className={`${cls} cursor-pointer hover:brightness-95`}
+              style={style}
+            >
+              {label}
+            </button>
+          ) : (
+            <span key={id} title={title} className={cls} style={style}>
+              {label}
+            </span>
+          )
+        })}
+        {ghost.map((b) => {
+          const clash = Array.from({ length: b.length }, (_, i) => key({ day: b.day, period: b.start + i })).some(
+            (k) => taken.has(k),
+          )
+          return (
+            <span
+              key={`p-${b.day}-${b.start}`}
+              className={`pointer-events-none z-20 overflow-hidden rounded-[6px] border-2 border-dashed px-1.5 py-0.5 text-[11px] font-semibold leading-[1.25] sm:text-[12px] ${
+                clash ? 'border-[#d92d20] bg-[#fde8e7]/90 text-[#b42318]' : 'border-navy bg-white/85 text-navy'
+              }`}
+              style={{ gridColumn: b.day + 2, gridRow: `${b.start + 1} / span ${b.length}` }}
+            >
+              <span className="line-clamp-2">{clash ? '겹침' : b.course.title}</span>
+            </span>
+          )
+        })}
+      </div>
+      {(online.length > 0 || ghostOnline) && (
+        // 동영상 강의 (다른 수업과 겹쳐도 되는 칸) 는 시간표 아래 줄에 과목 이름으로
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-2 text-[12px]">
+          <span className="text-muted">동영상</span>
+          {online.map((c) => {
+            const dim = preview && c.courseCodeId === preview.courseCodeId
+            const cls = `rounded-[6px] border-l-4 px-2 py-0.5 font-semibold ${color.get(c.courseCodeId)} ${
+              dim ? 'opacity-30' : ''
+            } ${selected === c.courseCodeId ? 'ring-2 ring-navy ring-offset-1' : ''}`
+            const title = `${c.title} ${c.division}분반 · 동영상 ${onlineText(c.times)} (다른 수업과 겹쳐도 됨)`
+            return onSelect ? (
+              <button
+                type="button"
+                key={c.courseCodeId}
+                title={title}
+                onClick={() => onSelect(c)}
+                className={`${cls} cursor-pointer hover:brightness-95`}
+              >
+                {c.title}
+              </button>
+            ) : (
+              <span key={c.courseCodeId} title={title} className={cls}>
+                {c.title}
+              </span>
+            )
+          })}
+          {ghostOnline && (
+            <span
+              title={`${ghostOnline.title} · 동영상 ${onlineText(ghostOnline.times)}`}
+              className="rounded-[6px] border-2 border-dashed border-navy bg-white/85 px-2 py-0.5 font-semibold text-navy"
+            >
+              {ghostOnline.title}
+            </span>
+          )}
+        </div>
       )}
-      {blocks.map((b) => {
-        const dim = preview && b.course.courseCodeId === preview.courseCodeId
-        const active = selected === b.course.courseCodeId
-        const cls = `z-10 overflow-hidden rounded-[6px] border-l-4 px-1.5 py-0.5 text-left text-[11px] leading-[1.25] sm:text-[12px] ${color.get(b.course.courseCodeId)} ${
-          dim ? 'opacity-30' : ''
-        } ${active ? 'ring-2 ring-navy ring-offset-1' : ''}`
-        const style = { gridColumn: b.day + 2, gridRow: `${b.start + 1} / span ${b.length}` }
-        const label = render ? (
-          render(b.course, b.length)
-        ) : (
-          <span className="line-clamp-2 font-semibold">{b.course.title}</span>
-        )
-        return onSelect ? (
-          <button
-            type="button"
-            key={`${b.course.courseCodeId}-${b.day}-${b.start}`}
-            title={`${b.course.title} ${b.course.division}분반`}
-            onClick={() => onSelect(b.course)}
-            className={`${cls} cursor-pointer hover:brightness-95`}
-            style={style}
-          >
-            {label}
-          </button>
-        ) : (
-          <span
-            key={`${b.course.courseCodeId}-${b.day}-${b.start}`}
-            title={`${b.course.title} ${b.course.division}분반`}
-            className={cls}
-            style={style}
-          >
-            {label}
-          </span>
-        )
-      })}
-      {ghost.map((b) => {
-        const clash = Array.from({ length: b.length }, (_, i) => key({ day: b.day, period: b.start + i })).some(
-          (k) => taken.has(k),
-        )
-        return (
-          <span
-            key={`p-${b.day}-${b.start}`}
-            className={`pointer-events-none z-20 overflow-hidden rounded-[6px] border-2 border-dashed px-1.5 py-0.5 text-[11px] font-semibold leading-[1.25] sm:text-[12px] ${
-              clash ? 'border-[#d92d20] bg-[#fde8e7]/90 text-[#b42318]' : 'border-navy bg-white/85 text-navy'
-            }`}
-            style={{ gridColumn: b.day + 2, gridRow: `${b.start + 1} / span ${b.length}` }}
-          >
-            <span className="line-clamp-2">{clash ? '겹침' : b.course.title}</span>
-          </span>
-        )
-      })}
     </div>
   )
 }
 
-/** 한눈에 보이는 특징: 공강 요일, 주 며칠, 9시 수업, 가장 긴 연속 수업. */
+/** 한눈에 보이는 특징: 공강 요일, 주 며칠, 9시 수업, 가장 긴 연속 수업. 동영상 강의 칸은 세지 않는다 */
 export function highlights(courses: { times: Slot[] }[]): string[] {
-  const slots = courses.flatMap((x) => x.times)
+  const slots = courses.flatMap((x) => fixedSlots(x.times))
   const used = new Set(slots.map((t) => t.day))
   const free = [0, 1, 2, 3, 4].filter((d) => !used.has(d))
   const tags: string[] = []

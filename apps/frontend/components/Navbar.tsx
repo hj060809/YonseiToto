@@ -21,7 +21,7 @@ function SearchIcon() {
 
 export function Navbar() {
   return (
-    <header className="sticky top-0 z-10 border-b border-line bg-white/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-50 border-b border-line bg-white/95 backdrop-blur-sm">
       <div className="flex h-16 items-center justify-between px-5 md:px-10">
         <div className="flex items-center gap-12">
           <Link href="/" className="flex items-center gap-2">

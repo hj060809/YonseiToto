@@ -296,7 +296,7 @@ def search(request: ResolvedRequest, sections: list[Section], budget: int | None
     fillers: 학점을 채울 때 넣어도 되는 분반 묶음들. 앞 묶음이 먼저 (서비스가 고른다. 제외 조건은 이미 뺐어야 한다).
     fill_to: 채울 목표 학점. None 이면 채우지 않는다.
     """
-    by_key = {s.key: s for s in sections if s.times}
+    by_key = {s.key: s for s in sections if s.times or s.overlap_times}
     masks = {k: _mask(s) for k, s in by_key.items()}
     groups = [*request.required, *request.optional]
     layers = _layers(request, by_key)

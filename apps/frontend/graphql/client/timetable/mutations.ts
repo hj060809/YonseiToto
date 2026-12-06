@@ -8,7 +8,6 @@ export const PREPARE_TIMETABLE = gql(`
       notices
       summary
       request
-      fake
       searchReason
       candidates {
         score
@@ -24,11 +23,11 @@ export const PREPARE_TIMETABLE = gql(`
           title
           credits
           building
-          fakeTime
           source
           times {
             day
             period
+            kind
           }
         }
       }
@@ -36,34 +35,75 @@ export const PREPARE_TIMETABLE = gql(`
   }
 `)
 
-export const SAVE_TIMETABLE_DRAFT = gql(`
-  mutation SaveTimetableDraft(
-    $sections: [DraftSectionInput!]!
-    $candidate: Int
-    $confirm: Boolean! = false
-  ) {
-    saveTimetableDraft(sections: $sections, candidate: $candidate, confirm: $confirm) {
+export const CREATE_TIMETABLE_DRAFT = gql(`
+  mutation CreateTimetableDraft($sections: [DraftSectionInput!]!, $candidate: Int, $confirm: Boolean! = false) {
+    createTimetableDraft(sections: $sections, candidate: $candidate, confirm: $confirm) {
+      id
+      name
       year
       term
-      exists
       candidate
       confirmed
       credits
       maxCredits
-      fake
+      updatedAt
       courses {
         courseCodeId
         division
         title
         credits
         building
-        fakeTime
         source
         times {
           day
           period
+          kind
         }
       }
     }
+  }
+`)
+
+export const SAVE_TIMETABLE_DRAFT = gql(`
+  mutation SaveTimetableDraft($id: Int!, $sections: [DraftSectionInput!]!, $confirm: Boolean! = false) {
+    saveTimetableDraft(id: $id, sections: $sections, confirm: $confirm) {
+      id
+      name
+      year
+      term
+      candidate
+      confirmed
+      credits
+      maxCredits
+      updatedAt
+      courses {
+        courseCodeId
+        division
+        title
+        credits
+        building
+        source
+        times {
+          day
+          period
+          kind
+        }
+      }
+    }
+  }
+`)
+
+export const RENAME_TIMETABLE_DRAFT = gql(`
+  mutation RenameTimetableDraft($id: Int!, $name: String!) {
+    renameTimetableDraft(id: $id, name: $name) {
+      id
+      name
+    }
+  }
+`)
+
+export const DELETE_TIMETABLE_DRAFT = gql(`
+  mutation DeleteTimetableDraft($id: Int!) {
+    deleteTimetableDraft(id: $id)
   }
 `)

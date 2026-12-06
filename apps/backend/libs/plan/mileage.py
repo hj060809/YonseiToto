@@ -2,7 +2,7 @@
 
     warm       서버를 켤 때 모델과 과거 기록을 미리 불러 둔다 (처음 요청이 오래 걸리지 않게)
     plan       과목별 추천 마일리지, 합격 확률, 합격 확률 곡선 (1~36점)
-    save       학생이 고친 마일리지를 시간표(semester_timetables.sections 의 "mileage")에 저장
+    save       학생이 고친 마일리지를 그 시간표(semester_timetables.sections 의 "mileage")에 저장
 
 모델·과거 기록은 한 번만 불러 모든 요청이 같은 객체를 쓴다 (bet/SERVICE_INPUT.md).
 모델 계산은 잠금 하나로 차례로 처리한다.
@@ -46,7 +46,8 @@ WEIGHTS = {
 class _Loaded:
     model: object  # bet.Distributor
     history: list
-    # (학정 번호, 분반) → bet Course (마지막 학기 개설 정보)
+    # (학정 번호, 분반) → bet Course. 분반마다 그 분반이 나온 가장 최근 학기의 개설 정보
+    # (가장 최근 학기는 일부 학과만 모았을 수 있어서, 학기 하나만 쓰면 과목이 빠진다)
     upcoming: dict
 
 
@@ -63,8 +64,10 @@ def _load() -> _Loaded:
 
             history = load()
             model = bet.sota_model()
-            last = history[-1].courses if history else []
-            _loaded = _Loaded(model, history, {(c.course_code, c.division): c for c in last})
+            upcoming = {}
+            for dataset in history:  # 학기 순서라 나중 학기가 덮어쓴다
+                upcoming.update({(c.course_code, c.division): c for c in dataset.courses})
+            _loaded = _Loaded(model, history, upcoming)
             log.info("bet 모델을 불러왔다: %s, 과거 %d학기", model.name, len(history))
         return _loaded
 
@@ -89,6 +92,8 @@ class Row:
     credits: int
     source: str
     times: list
+    # 다른 수업과 겹쳐도 되는 칸 (동영상콘텐츠 등)
+    overlap_times: list
     cap: int
     weight: float
     is_in_major: bool
@@ -147,7 +152,7 @@ async def _student_parts(db: AsyncSession, user: User):
     return status, pref, retakes, mine, ratio(status.earned_credits, graduation.credits)
 
 
-async def plan_for(db: AsyncSession, user: User) -> Plan:
+async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
     from bet.dataset import (
         STANDARD_COMPLETION_RATE,
         STANDARD_EARNED_RATE,
@@ -155,8 +160,8 @@ async def plan_for(db: AsyncSession, user: User) -> Plan:
         Student,
     )
 
-    row = await drafts.load(db, user)
-    if row is None or not row.confirmed:
+    row = await drafts.get(db, user, timetable_id)
+    if not row.confirmed:
         raise BusinessException("먼저 시간표를 확정해 주세요.", "NO_CONFIRMED_TIMETABLE")
     entries = drafts.entries_of(row)
     saved = {(e["course_code_id"], e["division"]): e.get("mileage") for e in row.sections}
@@ -176,7 +181,8 @@ async def plan_for(db: AsyncSession, user: User) -> Plan:
         else WEIGHTS.get(s.entry.source, 1.0)
         for s in present
     ]
-    in_major = [loaded.upcoming[s.section.key].departure in mine for s in present]
+    # 이 과목을 연 학과 중 하나라도 내 학과면 전공자 (교차 개설)
+    in_major = [bool(set(loaded.upcoming[s.section.key].departures) & mine) for s in present]
     first = [s.section.course_code not in retakes for s in present]
     choices = [
         Choice(s.section.course_code, s.section.division, m, w, f)
@@ -211,6 +217,7 @@ async def plan_for(db: AsyncSession, user: User) -> Plan:
                 credits=s.section.credits,
                 source=s.entry.source,
                 times=list(s.section.times),
+                overlap_times=list(s.section.overlap_times),
                 cap=caps[i],
                 weight=weights[i],
                 is_in_major=in_major[i],
@@ -226,9 +233,11 @@ async def plan_for(db: AsyncSession, user: User) -> Plan:
     )
 
 
-async def save(db: AsyncSession, user: User, bids: dict[tuple[int, int], int]) -> None:
-    row = await drafts.load(db, user)
-    if row is None or not row.confirmed:
+async def save(
+    db: AsyncSession, user: User, timetable_id: int, bids: dict[tuple[int, int], int]
+) -> None:
+    row = await drafts.get(db, user, timetable_id)
+    if not row.confirmed:
         raise BusinessException("먼저 시간표를 확정해 주세요.", "NO_CONFIRMED_TIMETABLE")
     keys = {(e["course_code_id"], e["division"]) for e in row.sections}
     if not set(bids) <= keys:

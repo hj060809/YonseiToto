@@ -77,9 +77,11 @@ class Section:
     division: int                   # 분반
     credits: int                    # 학점
     professor: int                  # 교수
-    classification: int             # 이수구분
-    departure: int                  # 개설 학과
-    times: tuple[TimeSlot, ...]     # 수업 시간들
+    classifications: tuple[int, ...]  # 이수구분들 (교차 개설이면 개설 학과마다 다를 수 있다)
+    departures: tuple[int, ...]       # 개설 학과들 (교차 개설이면 여럿)
+    times: tuple[TimeSlot, ...]     # 수업 시간들 (시간 충돌·시간 선호·공강·식사 검사에 쓴다)
+    # 다른 수업과 겹쳐도 되는 수업 시간 (동영상콘텐츠 같은 녹화 강의 칸). 검사와 점수에서 빼고 화면에만 보인다
+    overlap_times: tuple[TimeSlot, ...] = ()
     building: int | None = None     # 강의 건물 (위치 점수용. 강의실에서 알아낸다. 모르면 None)
     campus: int | None = None       # 캠퍼스 (같은 날 다른 캠퍼스 금지 규칙용. 모르면 None)
 
@@ -305,7 +307,7 @@ def resolve(request: TimetableRequest, sections: list[Section],
 
     periods = max((t.period for s in sections for t in s.times), default=0)     # 하루 교시 수 (공강 요일 전체 칸)
     liked = {s.key for s in sections
-             if s.key not in blacklist and (s.professor in pref.professors or s.classification in pref.classifications)}
+             if s.key not in blacklist and (s.professor in pref.professors or any(c in pref.classifications for c in s.classifications))}
     preferences = ResolvedPreferences(
         liked=liked, preferredSlots=set(pref.preferredTimes), avoidSlots=pref.avoid_slots(periods),
         freeDays=list(pref.freeDays), keepMealTime=pref.keepMealTime, maxClassesPerDay=pref.maxClassesPerDay,

@@ -60,6 +60,9 @@ type CurrentSemester {
   profileGrade: Int
 }
 
+"""Date with time (isoformat)"""
+scalar DateTime
+
 type Department {
   id: String!
   name: String!
@@ -141,11 +144,22 @@ type Mutation {
   """저장한 1~4단계 입력으로 시간표 엔진의 요청을 만들고 점검한다"""
   prepareTimetable: TimetablePrep!
 
-  """고치는 시간표를 저장한다. confirm 이면 마일리지 배분 단계로 넘긴다"""
-  saveTimetableDraft(sections: [DraftSectionInput!]!, candidate: Int = null, confirm: Boolean! = false): TimetableDraft!
+  """
+  새 시간표를 만든다 (후보에서 고르면 candidate 에 후보 번호). 학기에 5개까지. 분반 구성이 같은 시간표가 있으면 그것을 저장해 돌려준다. confirm 이면 마일리지 배분으로 넘긴다
+  """
+  createTimetableDraft(sections: [DraftSectionInput!]!, candidate: Int = null, confirm: Boolean! = false): TimetableDraft!
 
-  """6단계에서 고친 과목별 마일리지를 저장한다"""
-  saveMileage(bids: [MileageInput!]!): Boolean!
+  """고치는 시간표를 저장한다. confirm 이면 마일리지 배분 단계로 넘긴다"""
+  saveTimetableDraft(id: Int!, sections: [DraftSectionInput!]!, confirm: Boolean! = false): TimetableDraft!
+
+  """시간표 이름을 바꾼다"""
+  renameTimetableDraft(id: Int!, name: String!): TimetableDraft!
+
+  """시간표를 지운다"""
+  deleteTimetableDraft(id: Int!): Boolean!
+
+  """6단계에서 고친 과목별 마일리지를 그 시간표에 저장한다"""
+  saveMileage(timetableId: Int!, bids: [MileageInput!]!): Boolean!
 
   """로그아웃한다"""
   logOut: Boolean!
@@ -195,11 +209,17 @@ type Query {
   """과목 이름이나 학정 번호로 찾는다 (두 글자 이상). 로그인해야 한다"""
   searchCourses(query: String!): [CourseOption!]!
 
-  """후보에서 골라 고치는 중인 시간표. 로그인해야 한다"""
-  timetableDraft: TimetableDraft!
+  """이번 학기에 만든 시간표들 (최근에 고친 것부터). 로그인해야 한다"""
+  timetableDrafts: [TimetableDraft!]!
+
+  """내 시간표 하나. 로그인해야 한다"""
+  timetableDraft(id: Int!): TimetableDraft!
+
+  """저장하지 않고 점검만 한 시간표 (id 0). 후보를 고른 뒤 편집 화면을 나가기 전까지 쓴다. 로그인해야 한다"""
+  timetableDraftPreview(sections: [DraftSectionInput!]!, candidate: Int = null): TimetableDraft!
 
   """확정한 시간표의 마일리지 추천과 합격 확률 곡선 (bet SOTA). 로그인해야 한다"""
-  mileagePlan: MileagePlan!
+  mileagePlan(timetableId: Int!): MileagePlan!
 
   """한 과목의 분반과 강의 시간. 로그인해야 한다"""
   courseSections(courseCodeId: Int!): [TimetableCourse!]!
@@ -294,20 +314,21 @@ type TimetableCourse {
   credits: Int!
   times: [TimeSlot!]!
   building: Int
-  fakeTime: Boolean!
   source: String!
 }
 
 type TimetableDraft {
+  id: Int!
+  name: String!
   year: Int!
   term: Int!
-  exists: Boolean!
   courses: [TimetableCourse!]!
   candidate: Int
   confirmed: Boolean!
   credits: Int!
   maxCredits: Int!
-  fake: Boolean!
+  updatedAt: DateTime!
+  savedMileage: Int
 }
 
 type TimetablePrep {
@@ -318,5 +339,4 @@ type TimetablePrep {
   request: JSON!
   candidates: [TimetableCandidate!]!
   searchReason: String
-  fake: Boolean!
 }

@@ -1,16 +1,25 @@
 """시간표 후보에서 골라 직접 고치는 시간표 (semester_timetables).
 
-    load       이번 학기에 고치던 시간표. 없으면 None
+한 사람이 한 학기에 MAX_TIMETABLES 개까지 만든다. 시간표마다 마일리지도 따로 저장한다.
+
+    list_for   이번 학기 시간표들 (최근에 고친 것부터)
+    get        내 시간표 하나. 없거나 남의 것이면 NOT_FOUND
+    preview    저장하지 않고 점검만 한 시간표 (후보를 고른 뒤 편집 화면을 나가기 전까지)
+    create     새 시간표를 만든다. 분반 구성이 같은 시간표가 있으면 새로 만들지 않고 그것을 쓴다
     save       분반 목록을 점검하고 저장한다. confirm 이면 마일리지 배분 단계로 넘긴 것으로 표시
+    rename     이름 바꾸기
+    delete     지우기
     details    저장한 분반을 화면에 보여 줄 값 (과목 이름, 강의 시간 등) 으로
     divisions  한 과목의 분반들 (분반을 바꾸거나 과목을 더할 때)
 
 강의 시간은 시간표 후보와 같은 곳(request.load_sections)에서 가져온다.
-개발 환경에서는 가짜 강의 시간이 들어 있으므로 후보와 편집 화면의 시간이 같다.
 """
 
+import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.db.models import SemesterTimetable, User
@@ -21,6 +30,8 @@ from libs.plan import request as engine_request
 SOURCES = ("required", "wanted", "optional", "area", "filler", "manual")
 MAX_SECTIONS = 12
 MAX_CANDIDATE = 20
+MAX_TIMETABLES = 5
+MAX_NAME = 40
 DAYS = "월화수목금토"
 
 
@@ -39,11 +50,28 @@ class Shown:
     entry: Entry
     section: object  # engine Section
     title: str
-    fake_time: bool
 
 
-async def load(db: AsyncSession, user: User) -> SemesterTimetable | None:
-    return await db.get(SemesterTimetable, (user.id, plan.current_semester_number()))
+async def list_for(db: AsyncSession, user: User) -> list[SemesterTimetable]:
+    return list(
+        (
+            await db.scalars(
+                select(SemesterTimetable)
+                .where(
+                    SemesterTimetable.user_id == user.id,
+                    SemesterTimetable.semester == plan.current_semester_number(),
+                )
+                .order_by(SemesterTimetable.updated_at.desc(), SemesterTimetable.id.desc())
+            )
+        ).all()
+    )
+
+
+async def get(db: AsyncSession, user: User, timetable_id: int) -> SemesterTimetable:
+    row = await db.get(SemesterTimetable, timetable_id)
+    if row is None or row.user_id != user.id or row.semester != plan.current_semester_number():
+        raise BusinessException("시간표를 찾을 수 없어요.", "TIMETABLE_NOT_FOUND")
+    return row
 
 
 def entries_of(row: SemesterTimetable | None) -> list[Entry]:
@@ -68,7 +96,7 @@ async def details(db: AsyncSession, entries: list[Entry]) -> list[Shown]:
     loaded = await _loaded(db)
     by_key = {s.key: s for s in loaded.sections}
     return [
-        Shown(e, by_key[k], loaded.titles.get(k, str(e.course_code_id)), k in loaded.fake_keys)
+        Shown(e, by_key[k], loaded.titles.get(k, str(e.course_code_id)))
         for e in entries
         if (k := (e.course_code_id, e.division)) in by_key
     ]
@@ -84,7 +112,6 @@ async def divisions(db: AsyncSession, course_code_id: int) -> list[Shown]:
             Entry(s.course_code, s.division),
             s,
             loaded.titles.get(s.key, str(s.course_code)),
-            s.key in loaded.fake_keys,
         )
         for s in found
     ]
@@ -94,13 +121,9 @@ def _slot(t) -> str:
     return f"{DAYS[t.day]} {t.period}교시"
 
 
-async def save(
-    db: AsyncSession,
-    user: User,
-    entries: list[Entry],
-    candidate: int | None,
-    confirm: bool,
-) -> SemesterTimetable:
+async def _check(
+    db: AsyncSession, entries: list[Entry], candidate: int | None, confirm: bool
+) -> None:
     if len(entries) > MAX_SECTIONS:
         raise BusinessException(f"과목은 {MAX_SECTIONS}개까지 넣을 수 있어요.", "TOO_MANY_COURSES")
     if candidate is not None and not 1 <= candidate <= MAX_CANDIDATE:
@@ -132,26 +155,164 @@ async def save(
             f"한 학기에 {plan.MAX_CREDITS_LIMIT}학점까지 넣을 수 있어요.", "TOO_MANY_CREDITS"
         )
 
-    row = await load(db, user)
-    if row is None:
-        row = SemesterTimetable(user_id=user.id, semester=plan.current_semester_number())
-        db.add(row)
-    # 6단계에서 정한 마일리지는 같은 분반이 남아 있으면 그대로 둔다
-    mileage = {
-        (x["course_code_id"], x["division"]): x["mileage"]
-        for x in row.sections or []
-        if x.get("mileage") is not None
-    }
-    row.sections = [
+
+def _plain(entries: list[Entry]) -> list[dict]:
+    return [
         {"course_code_id": e.course_code_id, "division": e.division, "source": e.source}
-        | (
-            {"mileage": mileage[(e.course_code_id, e.division)]}
-            if (e.course_code_id, e.division) in mileage
-            else {}
-        )
         for e in entries
     ]
-    row.candidate = candidate
+
+
+def _clean_name(name: str) -> str:
+    name = name.strip()
+    if not name:
+        raise BusinessException("이름을 적어 주세요.", "EMPTY_NAME")
+    if len(name) > MAX_NAME:
+        raise BusinessException(f"이름은 {MAX_NAME}자까지예요.", "NAME_TOO_LONG")
+    return name
+
+
+def _keys(sections) -> set[tuple[int, int]]:
+    return {(x["course_code_id"], x["division"]) for x in sections}
+
+
+async def _rows(db: AsyncSession, user: User) -> list[SemesterTimetable]:
+    return list(
+        (
+            await db.scalars(
+                select(SemesterTimetable)
+                .where(
+                    SemesterTimetable.user_id == user.id,
+                    SemesterTimetable.semester == plan.current_semester_number(),
+                )
+                .order_by(SemesterTimetable.id)
+            )
+        ).all()
+    )
+
+
+def _next_name(rows: list[SemesterTimetable]) -> str:
+    # 내 시간표 안에서 비어 있는 가장 작은 번호: 1안, 2안, ... (후보 번호와 상관없다)
+    names = {r.name for r in rows}
+    return next(
+        f"{i}안" for i in range(1, MAX_TIMETABLES + len(names) + 2) if f"{i}안" not in names
+    )
+
+
+async def preview(
+    db: AsyncSession, user: User, entries: list[Entry], candidate: int | None
+) -> SemesterTimetable:
+    """저장하지 않는 시간표. 후보를 고른 뒤 편집 화면을 나갈 때 create 로 저장한다.
+    id 는 0, 이름은 저장하면 붙을 이름이다."""
+    await _check(db, entries, candidate, confirm=False)
+    now = datetime.now(UTC)
+    return SemesterTimetable(
+        id=0,
+        user_id=user.id,
+        semester=plan.current_semester_number(),
+        name=_next_name(await _rows(db, user)),
+        sections=_plain(entries),
+        candidate=candidate,
+        confirmed=False,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+async def create(
+    db: AsyncSession,
+    user: User,
+    entries: list[Entry],
+    candidate: int | None,
+    confirm: bool = False,
+) -> SemesterTimetable:
+    rows = await _rows(db, user)
+    # 분반 구성이 같은 시간표가 이미 있으면 새로 만들지 않는다 (같은 후보를 두 번 골랐을 때)
+    same = next((r for r in rows if _keys(r.sections or []) == _keys(_plain(entries))), None)
+    if same is not None:
+        return await save(db, user, same.id, entries, confirm or same.confirmed)
+    if len(rows) >= MAX_TIMETABLES:
+        raise BusinessException(
+            f"시간표는 {MAX_TIMETABLES}개까지 만들 수 있어요. 안 쓰는 시간표를 지워 주세요.",
+            "TOO_MANY_TIMETABLES",
+        )
+    await _check(db, entries, candidate, confirm)
+    row = SemesterTimetable(
+        user_id=user.id,
+        semester=plan.current_semester_number(),
+        name=_next_name(rows),
+        sections=_plain(entries),
+        candidate=candidate,
+        confirmed=confirm,
+    )
+    db.add(row)
+    await db.flush()
+    # updated_at 은 DB 가 정하므로 다시 읽어 둔다 (나중에 읽으면 비동기 세션에서 오류)
+    await db.refresh(row)
+    return row
+
+
+async def save(
+    db: AsyncSession,
+    user: User,
+    timetable_id: int,
+    entries: list[Entry],
+    confirm: bool,
+) -> SemesterTimetable:
+    row = await get(db, user, timetable_id)
+    await _check(db, entries, None, confirm)
+    # 6단계에서 정한 마일리지는 과목 구성이 그대로일 때만 둔다.
+    # 배분은 시간표 전체를 보고 정하므로 과목이 하나라도 바뀌면 모두 지우고 새 추천에서 시작한다.
+    old = row.sections or []
+    same = {(x["course_code_id"], x["division"]) for x in old} == {
+        (e.course_code_id, e.division) for e in entries
+    }
+    mileage = (
+        {
+            (x["course_code_id"], x["division"]): x["mileage"]
+            for x in old
+            if x.get("mileage") is not None
+        }
+        if same
+        else {}
+    )
+    row.sections = [
+        x
+        | (
+            {"mileage": mileage[k]}
+            if (k := (x["course_code_id"], x["division"])) in mileage
+            else {}
+        )
+        for x in _plain(entries)
+    ]
     row.confirmed = confirm
     await db.flush()
+    # updated_at 은 DB 가 정하므로 다시 읽어 둔다 (나중에 읽으면 비동기 세션에서 오류)
+    await db.refresh(row)
     return row
+
+
+async def rename(db: AsyncSession, user: User, timetable_id: int, name: str) -> SemesterTimetable:
+    row = await get(db, user, timetable_id)
+    row.name = _clean_name(name)
+    await db.flush()
+    # updated_at 은 DB 가 정하므로 다시 읽어 둔다 (나중에 읽으면 비동기 세션에서 오류)
+    await db.refresh(row)
+    return row
+
+
+AUTO_NAME = re.compile(r"^\d+안$")
+
+
+async def delete(db: AsyncSession, user: User, timetable_id: int) -> None:
+    """지운다. 남은 시간표 중 이름을 바꾸지 않은 것(N안)은
+    만든 순서대로 1안, 2안 ... 으로 다시 붙인다."""
+    await db.delete(await get(db, user, timetable_id))
+    await db.flush()
+    rows = await _rows(db, user)
+    taken = {r.name for r in rows if not AUTO_NAME.match(r.name)}
+    numbers = (f"{i}안" for i in range(1, len(rows) + len(taken) + 2) if f"{i}안" not in taken)
+    for r in rows:
+        if AUTO_NAME.match(r.name):
+            r.name = next(numbers)
+    await db.flush()

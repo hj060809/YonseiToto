@@ -1,8 +1,8 @@
 import { gql } from '@/__generated__'
 
 export const MILEAGE_PLAN = gql(`
-  query MileagePlan {
-    mileagePlan {
+  query MileagePlan($timetableId: Int!) {
+    mileagePlan(timetableId: $timetableId) {
       budget
       maxPerCourse
       standardUsed
@@ -23,6 +23,7 @@ export const MILEAGE_PLAN = gql(`
         times {
           day
           period
+          kind
         }
       }
     }

@@ -55,13 +55,14 @@ class Course:
     title: str          # 과목명
     credits: int        # 학점
     targetGrade: tuple[int] # 과목 대상 학년
-    classification: int # 이수구분 (번호표 번호)
-    college: int        # 개설대학 (번호표 번호)
-    departure: int      # 학과 (번호표 번호)
+    classification: int # 이수구분 (번호표 번호). 교차 개설이면 대표 개설 학과의 값
+    college: int        # 개설대학 (번호표 번호). 대표 개설 학과의 단과대학
+    departure: int      # 학과 (번호표 번호). 교차 개설이면 대표 개설 학과
     capacity: int       # 정원
     maxMileage: int     # 이 과목에 걸 수 있는 최대 마일리지
-    majorQuotaPercent: int      # 전공자 정원 비율 (%)
+    majorQuota: int             # 전공자 정원 (명)
     gradeQuotas: dict[int, int] # 학년(1~4) → 학년별 정원, 0은 학년 정원 없음
+    departures: tuple[int, ...] = ()  # 이 과목을 연 모든 학과 (교차 개설). 학생의 전공자 판정용
 
 @dataclass
 class MileageDataset:

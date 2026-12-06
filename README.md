@@ -93,7 +93,7 @@ apps/
     apps/client/           학생용 API (:4000/graphql)
     apps/admin/            관리자 API (:4001/graphql), 시작 시 마이그레이션
     libs/                  config, db, graphql, exceptions
-    libs/catalog/          단과대학, 학과, 마일리지 총량 기준 (seed.py 가 원본)
+    libs/catalog/          단과대학, 학과, 마일리지 총량·졸업 학점 규칙, 건물, 분반의 교수·수업 시간 (crawl/ CSV 가 원본. load.py, classes.py 로 적재)
     libs/db/models/        DB 표 (단과대학, 학과, 과거 신청 기록)
     data/yonpick.db        로컬 SQLite DB. 과거 신청 기록의 원본이라 git 에 넣는다
     engine/                시간표, 마일리지 배분 엔진. 같은 DB 를 읽는다

@@ -16,10 +16,10 @@ from libs.db.models import (
     Classification,
     Course,
     CourseCode,
-    CourseInfo,
+    CourseOffering,
     CourseTargetGrade,
     Department,
-    OfferingDepartment,
+    OfferingUnit,
     SemesterArea,
     SemesterCourse,
     SemesterStatus,
@@ -86,39 +86,49 @@ async def my_offering_ids(db: AsyncSession, user: User) -> list[int]:
         return []
     ids = [profile.department_id]
     ids += [m.department_id for m in profile.majors if m.kind == "double"]
-    rows = await db.execute(
-        select(OfferingDepartment.id).where(OfferingDepartment.department_id.in_(ids))
-    )
+    rows = await db.execute(select(OfferingUnit.id).where(OfferingUnit.department_id.in_(ids)))
     return list(rows.scalars())
 
 
-def _options_query(semester: int):
+def _options_query(semester: int, mine: list[int] | set[int] = ()):
+    """한 과목 (학정 번호, 과목명) 에 한 줄.
+
+    교차 개설이면 개설 목록이 여럿이다. 내 학과가 연 목록이 있으면 그 목록의 이수구분과 학과를,
+    없으면 대표 목록 (sort 0) 의 값을 보여 준다.
+    내 학과가 연 목록이 하나라도 있으면 내 전공 과목이다.
+    """
+    mine_row = CourseOffering.offering_unit_id.in_(list(mine))
+    first_row = CourseOffering.sort == 0
+
+    def pick(column):
+        return func.coalesce(
+            func.min(case((mine_row, column))),
+            func.min(case((first_row, column))),
+            func.min(column),
+        )
+
     return (
         select(
-            CourseInfo.course_code_id,
+            CourseCode.id.label("course_code_id"),
             CourseCode.code,
-            CourseInfo.title,
-            func.max(CourseInfo.credits).label("credits"),
-            func.min(Classification.name).label("classification"),
-            func.min(Department.name).label("department_name"),
-            func.min(CourseInfo.offering_department_id).label("offering_id"),
+            Course.title,
+            func.max(Course.credits).label("credits"),
+            pick(Classification.name).label("classification"),
+            pick(Department.name).label("department_name"),
+            func.max(case((mine_row, 1), else_=0)).label("is_mine"),
         )
         .select_from(Course)
-        .join(
-            CourseInfo,
-            (CourseInfo.course_code_id == Course.course_code_id)
-            & (CourseInfo.division == Course.division),
-        )
-        .join(CourseCode, CourseCode.id == CourseInfo.course_code_id)
-        .join(Classification, Classification.id == CourseInfo.classification_id)
-        .join(OfferingDepartment, OfferingDepartment.id == CourseInfo.offering_department_id)
-        .outerjoin(Department, Department.id == OfferingDepartment.department_id)
+        .join(CourseCode, CourseCode.id == Course.course_code_id)
+        .join(CourseOffering, CourseOffering.course_id == Course.id)
+        .join(Classification, Classification.id == CourseOffering.classification_id)
+        .join(OfferingUnit, OfferingUnit.id == CourseOffering.offering_unit_id)
+        .outerjoin(Department, Department.id == OfferingUnit.department_id)
         .where(Course.semester == semester)
-        .group_by(CourseInfo.course_code_id, CourseCode.code, CourseInfo.title)
+        .group_by(CourseCode.id, CourseCode.code, Course.title)
     )
 
 
-def _option(row, mine: set[int]) -> CourseOption:
+def _option(row) -> CourseOption:
     return CourseOption(
         course_code_id=row.course_code_id,
         code=row.code,
@@ -126,7 +136,7 @@ def _option(row, mine: set[int]) -> CourseOption:
         credits=row.credits,
         classification=row.classification,
         department_name=row.department_name,
-        is_my_major=row.offering_id in mine,
+        is_my_major=bool(row.is_mine),
     )
 
 
@@ -137,10 +147,10 @@ async def search(db: AsyncSession, user: User, query: str) -> list[CourseOption]
     if len(needle) < 2 or semester is None:
         return []
     mine = await my_offering_ids(db, user)
-    title = func.lower(func.replace(CourseInfo.title, " ", ""))
+    title = func.lower(func.replace(Course.title, " ", ""))
     code = func.lower(CourseCode.code)
     statement = (
-        _options_query(semester)
+        _options_query(semester, mine)
         .where(
             or_(
                 title.contains(needle, autoescape=True),
@@ -148,13 +158,16 @@ async def search(db: AsyncSession, user: User, query: str) -> list[CourseOption]
             )
         )
         .order_by(
-            case((func.min(CourseInfo.offering_department_id).in_(mine), 0), else_=1),
-            CourseInfo.title,
+            case(
+                (func.max(case((CourseOffering.offering_unit_id.in_(mine), 1), else_=0)) == 1, 0),
+                else_=1,
+            ),
+            Course.title,
             CourseCode.code,
         )
         .limit(SEARCH_LIMIT)
     )
-    return [_option(r, set(mine)) for r in (await db.execute(statement)).all()]
+    return [_option(r) for r in (await db.execute(statement)).all()]
 
 
 async def suggestions(db: AsyncSession, user: User, grade: int) -> list[CourseOption]:
@@ -176,25 +189,26 @@ async def suggestions(db: AsyncSession, user: User, grade: int) -> list[CourseOp
         else_=2,
     )
     statement = (
-        _options_query(semester)
+        _options_query(semester, mine)
         .join(
             CourseTargetGrade,
-            (CourseTargetGrade.course_code_id == CourseInfo.course_code_id)
-            & (CourseTargetGrade.division == CourseInfo.division),
+            CourseTargetGrade.course_id == Course.id,
         )
         .where(
-            CourseInfo.offering_department_id.in_(mine),
+            CourseOffering.offering_unit_id.in_(mine),
             CourseTargetGrade.grade <= grade,
         )
-        .order_by(fit.desc(), rank, CourseCode.code, CourseInfo.title)
+        .order_by(fit.desc(), rank, CourseCode.code, Course.title)
         .limit(SEARCH_LIMIT)
     )
-    return [_option(r, set(mine)) for r in (await db.execute(statement)).all()]
+    return [_option(r) for r in (await db.execute(statement)).all()]
 
 
-async def _find(db: AsyncSession, semester: int, course_code_id: int, title: str):
-    statement = _options_query(semester).where(
-        CourseInfo.course_code_id == course_code_id, CourseInfo.title == title
+async def _find(
+    db: AsyncSession, semester: int, course_code_id: int, title: str, mine: set[int] = frozenset()
+):
+    statement = _options_query(semester, mine).where(
+        CourseCode.id == course_code_id, Course.title == title
     )
     return (await db.execute(statement)).first()
 
@@ -213,18 +227,15 @@ async def areas(db: AsyncSession, user: User) -> list[AreaOption]:
     if semester is None:
         return []
     mine = await my_offering_ids(db, user)
+    # 이수구분과 개설 학과는 같은 개설 목록 줄에서 본다
     in_scope = or_(
-        Classification.name.not_in(MAJOR_AREAS), CourseInfo.offering_department_id.in_(mine)
+        Classification.name.not_in(MAJOR_AREAS), CourseOffering.offering_unit_id.in_(mine)
     )
     rows = await db.execute(
-        select(Classification.name, func.count(func.distinct(CourseInfo.course_code_id)))
+        select(Classification.name, func.count(func.distinct(Course.course_code_id)))
         .select_from(Course)
-        .join(
-            CourseInfo,
-            (CourseInfo.course_code_id == Course.course_code_id)
-            & (CourseInfo.division == Course.division),
-        )
-        .join(Classification, Classification.id == CourseInfo.classification_id)
+        .join(CourseOffering, CourseOffering.course_id == Course.id)
+        .join(Classification, Classification.id == CourseOffering.classification_id)
         .where(Course.semester == semester, in_scope)
         .group_by(Classification.name)
     )
@@ -280,9 +291,9 @@ async def selected(db: AsyncSession, user: User) -> list[tuple[SemesterCourse, C
     ).scalars()
     result = []
     for row in rows:
-        found = await _find(db, semester, row.course_code_id, row.title)
+        found = await _find(db, semester, row.course_code_id, row.title, mine)
         if found is not None:
-            result.append((row, _option(found, mine)))
+            result.append((row, _option(found)))
     return result
 
 

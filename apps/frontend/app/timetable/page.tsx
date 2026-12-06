@@ -3,10 +3,16 @@ import { Footer } from '@/components/Footer'
 import { Navbar } from '@/components/Navbar'
 import { StepProgress } from '@/components/StepProgress'
 import { TimetableEditor } from '@/components/TimetableEditor'
+import { parseId } from '@/libs/routes'
 
 export const metadata: Metadata = { title: '시간표 고치기 | 연픽' }
 
-export default function TimetableEditPage() {
+export default async function TimetableEditPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ id?: string | string[]; new?: string | string[] }>
+}) {
+  const params = await searchParams
   return (
     <>
       <Navbar />
@@ -19,7 +25,7 @@ export default function TimetableEditPage() {
             분반을 바꾸고, 빼고, 더해서 원하는 시간표를 완성해요.
           </p>
 
-          <TimetableEditor />
+          <TimetableEditor id={parseId(params.id)} fresh={params.new === '1'} />
         </div>
       </main>
 

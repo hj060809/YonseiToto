@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import cast
 
 import strawberry
@@ -24,7 +25,7 @@ from libs.catalog.graduation import find_graduation_credits
 from libs.db.models import (
     College,
     Department,
-    OfferingDepartment,
+    OfferingUnit,
     Profile,
     SemesterStatus,
     User,
@@ -207,6 +208,7 @@ class TimeSlotType:
     # 1 부터
     period: int
     # blocked(수업 불가), avoid(피하고 싶음), prefer(좋음)
+    # 과목 시간이면 class(수업), online(다른 수업과 겹쳐도 되는 동영상 강의 칸)
     kind: str
 
 
@@ -248,8 +250,6 @@ class TimetableCourse:
     credits: int
     times: list[TimeSlotType]
     building: int | None
-    # 강의 시간이 테스트용 가짜인가
-    fake_time: bool
     # 어디서 왔나: required(꼭), wanted(듣고 싶음), optional(되면 좋음),
     # area(영역), filler(연픽이 채움), manual(직접 넣음)
     source: str
@@ -287,16 +287,15 @@ class TimetablePrep:
     candidates: list[TimetableCandidate]
     # 후보가 없을 때 이유
     search_reason: str | None
-    # 테스트용 가짜 강의 시간을 썼는가
-    fake: bool
 
 
 @strawberry.type
 class TimetableDraft:
+    id: int
+    # 목록에 보이는 이름 (예: "1안 수정")
+    name: str
     year: int
     term: int
-    # 고치던 시간표가 있는가
-    exists: bool
     courses: list[TimetableCourse]
     # 시작한 후보 번호 (1안 = 1). 직접 만들었으면 null
     candidate: int | None
@@ -305,7 +304,9 @@ class TimetableDraft:
     credits: int
     # 2단계에서 정한 최대 학점
     max_credits: int
-    fake: bool
+    updated_at: datetime
+    # 6단계에서 저장한 마일리지 합. 저장한 적이 없으면 null
+    saved_mileage: int | None
 
 
 @strawberry.type
@@ -388,15 +389,21 @@ def _option(o: plan.CourseOption) -> CourseOption:
     )
 
 
-def _course(section, title: str, fake_time: bool, source: str) -> TimetableCourse:
+def _slots(times, overlap_times) -> list[TimeSlotType]:
+    """과목 시간 → 화면용 칸. 겹쳐도 되는 칸은 kind 가 online."""
+    return [TimeSlotType(day=t.day, period=t.period, kind="class") for t in times] + [
+        TimeSlotType(day=t.day, period=t.period, kind="online") for t in overlap_times
+    ]
+
+
+def _course(section, title: str, source: str) -> TimetableCourse:
     return TimetableCourse(
         course_code_id=section.course_code,
         division=section.division,
         title=title,
         credits=section.credits,
-        times=[TimeSlotType(day=t.day, period=t.period, kind="class") for t in section.times],
+        times=_slots(section.times, section.overlap_times),
         building=section.building,
-        fake_time=fake_time,
         source=source,
     )
 
@@ -407,15 +414,21 @@ async def _draft(info: Info[Context, None], user: User, row) -> TimetableDraft:
     shown = await drafts.details(db, drafts.entries_of(row))
     status = await db.get(SemesterStatus, (user.id, semester_number(year, term)))
     return TimetableDraft(
+        id=row.id,
+        name=row.name,
         year=year,
         term=term,
-        exists=row is not None,
-        courses=[_course(x.section, x.title, x.fake_time, x.entry.source) for x in shown],
-        candidate=row.candidate if row else None,
-        confirmed=bool(row and row.confirmed),
+        courses=[_course(x.section, x.title, x.entry.source) for x in shown],
+        candidate=row.candidate,
+        confirmed=row.confirmed,
         credits=sum(x.section.credits for x in shown),
         max_credits=(status.max_credits if status else None) or plan.DEFAULT_MAX_CREDITS,
-        fake=any(x.fake_time for x in shown),
+        updated_at=row.updated_at,
+        saved_mileage=(
+            sum(x["mileage"] for x in saved)
+            if (saved := [x for x in row.sections or [] if x.get("mileage") is not None])
+            else None
+        ),
     )
 
 
@@ -438,8 +451,8 @@ async def _graduation_credits(info: Info[Context, None], user: User):
 
 async def _engine_ids(info: Info[Context, None]) -> dict[str, int]:
     rows = await info.context.session.execute(
-        select(OfferingDepartment.department_id, OfferingDepartment.id).where(
-            OfferingDepartment.department_id.is_not(None)
+        select(OfferingUnit.department_id, OfferingUnit.id).where(
+            OfferingUnit.department_id.is_not(None)
         )
     )
     return {department_id: engine_id for department_id, engine_id in rows.all()}
@@ -603,17 +616,46 @@ class Query:
         user = await _require_user(info)
         return [_option(o) for o in await plan.search(info.context.session, user, query)]
 
-    @strawberry.field(description="후보에서 골라 고치는 중인 시간표. 로그인해야 한다")
-    async def timetable_draft(self, info: Info[Context, None]) -> TimetableDraft:
+    @strawberry.field(description="이번 학기에 만든 시간표들 (최근에 고친 것부터). 로그인해야 한다")
+    async def timetable_drafts(self, info: Info[Context, None]) -> list[TimetableDraft]:
         user = await _require_user(info)
-        return await _draft(info, user, await drafts.load(info.context.session, user))
+        return [
+            await _draft(info, user, row)
+            for row in await drafts.list_for(info.context.session, user)
+        ]
+
+    @strawberry.field(description="내 시간표 하나. 로그인해야 한다")
+    async def timetable_draft(self, info: Info[Context, None], id: int) -> TimetableDraft:
+        user = await _require_user(info)
+        return await _draft(info, user, await drafts.get(info.context.session, user, id))
+
+    @strawberry.field(
+        description=(
+            "저장하지 않고 점검만 한 시간표 (id 0). 후보를 고른 뒤 편집 화면을 나가기 전까지 쓴다."
+            " 로그인해야 한다"
+        )
+    )
+    async def timetable_draft_preview(
+        self,
+        info: Info[Context, None],
+        sections: list[DraftSectionInput],
+        candidate: int | None = None,
+    ) -> TimetableDraft:
+        user = await _require_user(info)
+        row = await drafts.preview(
+            info.context.session,
+            user,
+            [drafts.Entry(x.course_code_id, x.division, x.source) for x in sections],
+            candidate,
+        )
+        return await _draft(info, user, row)
 
     @strawberry.field(
         description="확정한 시간표의 마일리지 추천과 합격 확률 곡선 (bet SOTA). 로그인해야 한다"
     )
-    async def mileage_plan(self, info: Info[Context, None]) -> MileagePlan:
+    async def mileage_plan(self, info: Info[Context, None], timetable_id: int) -> MileagePlan:
         user = await _require_user(info)
-        result = await mileages.plan_for(info.context.session, user)
+        result = await mileages.plan_for(info.context.session, user, timetable_id)
         return MileagePlan(
             budget=result.budget,
             max_per_course=mileages.MAX_PER_COURSE,
@@ -624,7 +666,7 @@ class Query:
                     title=r.title,
                     credits=r.credits,
                     source=r.source,
-                    times=[TimeSlotType(day=t.day, period=t.period, kind="class") for t in r.times],
+                    times=_slots(r.times, r.overlap_times),
                     cap=r.cap,
                     weight=r.weight,
                     is_in_major=r.is_in_major,
@@ -645,7 +687,7 @@ class Query:
     ) -> list[TimetableCourse]:
         await _require_user(info)
         return [
-            _course(x.section, x.title, x.fake_time, "manual")
+            _course(x.section, x.title, "manual")
             for x in await drafts.divisions(info.context.session, course_code_id)
         ]
 
@@ -788,7 +830,6 @@ class Mutation:
                     _course(
                         by_key[k],
                         built.titles.get(k, str(k[0])),
-                        k in built.fake_keys,
                         built.sources.get(k[0], "filler"),
                     )
                     for k in c.sections
@@ -799,13 +840,8 @@ class Mutation:
             for c in result.candidates
         ]
         notices = []
-        if built.fake_keys:
-            notices.append("테스트용 가짜 강의 시간으로 만든 시간표예요. 실제 시간과 달라요.")
         if not built.has_times:
-            notices.append(
-                "강의 시간 데이터를 아직 모으지 못해서 시간표를 찾을 수 없어요. "
-                "데이터가 들어오면 열려요."
-            )
+            notices.append("이번 학기 분반의 강의 시간이 없어서 시간표를 찾을 수 없어요.")
         return TimetablePrep(
             ready=not built.problems and built.has_times,
             problems=built.problems,
@@ -814,13 +850,16 @@ class Mutation:
             request=engine_request.to_json(built.request),
             candidates=candidates,
             search_reason=result.reason,
-            fake=bool(built.fake_keys),
         )
 
     @strawberry.mutation(
-        description="고치는 시간표를 저장한다. confirm 이면 마일리지 배분 단계로 넘긴다"
+        description=(
+            "새 시간표를 만든다 (후보에서 고르면 candidate 에 후보 번호). 학기에 5개까지."
+            " 분반 구성이 같은 시간표가 있으면 그것을 저장해 돌려준다."
+            " confirm 이면 마일리지 배분으로 넘긴다"
+        )
     )
-    async def save_timetable_draft(
+    async def create_timetable_draft(
         self,
         info: Info[Context, None],
         sections: list[DraftSectionInput],
@@ -829,7 +868,7 @@ class Mutation:
     ) -> TimetableDraft:
         user = await _require_user(info)
         db = info.context.session
-        row = await drafts.save(
+        row = await drafts.create(
             db,
             user,
             [drafts.Entry(x.course_code_id, x.division, x.source) for x in sections],
@@ -840,11 +879,57 @@ class Mutation:
         await db.commit()
         return result
 
-    @strawberry.mutation(description="6단계에서 고친 과목별 마일리지를 저장한다")
-    async def save_mileage(self, info: Info[Context, None], bids: list[MileageInput]) -> bool:
+    @strawberry.mutation(
+        description="고치는 시간표를 저장한다. confirm 이면 마일리지 배분 단계로 넘긴다"
+    )
+    async def save_timetable_draft(
+        self,
+        info: Info[Context, None],
+        id: int,
+        sections: list[DraftSectionInput],
+        confirm: bool = False,
+    ) -> TimetableDraft:
         user = await _require_user(info)
         db = info.context.session
-        await mileages.save(db, user, {(b.course_code_id, b.division): b.mileage for b in bids})
+        row = await drafts.save(
+            db,
+            user,
+            id,
+            [drafts.Entry(x.course_code_id, x.division, x.source) for x in sections],
+            confirm,
+        )
+        result = await _draft(info, user, row)
+        await db.commit()
+        return result
+
+    @strawberry.mutation(description="시간표 이름을 바꾼다")
+    async def rename_timetable_draft(
+        self, info: Info[Context, None], id: int, name: str
+    ) -> TimetableDraft:
+        user = await _require_user(info)
+        db = info.context.session
+        row = await drafts.rename(db, user, id, name)
+        result = await _draft(info, user, row)
+        await db.commit()
+        return result
+
+    @strawberry.mutation(description="시간표를 지운다")
+    async def delete_timetable_draft(self, info: Info[Context, None], id: int) -> bool:
+        user = await _require_user(info)
+        db = info.context.session
+        await drafts.delete(db, user, id)
+        await db.commit()
+        return True
+
+    @strawberry.mutation(description="6단계에서 고친 과목별 마일리지를 그 시간표에 저장한다")
+    async def save_mileage(
+        self, info: Info[Context, None], timetable_id: int, bids: list[MileageInput]
+    ) -> bool:
+        user = await _require_user(info)
+        db = info.context.session
+        await mileages.save(
+            db, user, timetable_id, {(b.course_code_id, b.division): b.mileage for b in bids}
+        )
         await db.commit()
         return True
 

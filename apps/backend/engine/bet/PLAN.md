@@ -15,7 +15,7 @@
 | `Course.capacity` | 정원(`F_CAPACITY`), 학년 정원 비율(`F_GRADE_QUOTA_SHARE`), 과거 수요 비율(`F_LAST_DEMAND`, `F_MEAN_DEMAND`, `F_UNDERSUBSCRIBED`), Structural 의 자리 수 |
 | `Course.maxMileage` | 상한(`F_MAX_MILEAGE`), 불가 비율(`F_NO_SEAT_RATE`), 탈락선 상한 처리 |
 | `Course.gradeQuotas` | 학년별 정원(`F_GRADE_QUOTA`), 학년 정원 비율(`F_GRADE_QUOTA_SHARE`) |
-| `Course.majorQuotaPercent` | 전공자 정원 비율(`F_MAJOR_QUOTA`) |
+| `Course.majorQuota` | 전공자 정원 인원수(`F_MAJOR_QUOTA`) |
 | `Course.credits` | 학점(`F_CREDITS`) |
 | `Course.targetGrade` | 대상 학년(`F_TARGET_GRADE`) |
 | `Course.classification`, `Course.college` | GBM 범주 열 |

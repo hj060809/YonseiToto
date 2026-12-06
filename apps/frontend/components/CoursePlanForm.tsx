@@ -168,15 +168,16 @@ function Fields({ info }: { info: Plan }) {
         }}
       />
 
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.15fr] lg:gap-12">
-        <div className="flex flex-col gap-8">
-          <Search
-            picked={picked}
-            excluded={excludedIds}
-            full={full}
-            onAdd={add}
-            onExclude={exclude}
-          />
+      {/* 모바일: 찾기, 고른 과목, 추천·영역 순서. 넓은 화면: 왼쪽에 찾기와 추천·영역, 오른쪽에 고른 과목 */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_1.15fr] lg:grid-rows-[auto_1fr] lg:gap-x-12">
+        <Search
+          picked={picked}
+          excluded={excludedIds}
+          full={full}
+          onAdd={add}
+          onExclude={exclude}
+        />
+        <div className="order-last flex flex-col gap-8 lg:order-none lg:col-start-1 lg:row-start-2">
           <Suggestions
             options={info.suggestions.filter(
               (o) => !picked.has(o.courseCodeId) && !excludedIds.has(o.courseCodeId),
@@ -187,7 +188,10 @@ function Fields({ info }: { info: Plan }) {
           <Areas options={info.areas} picks={areaPicks} onChange={setArea} />
         </div>
 
-        <section aria-labelledby="picked-title" className="flex flex-col gap-4">
+        <section
+          aria-labelledby="picked-title"
+          className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        >
           <div className="flex items-baseline justify-between gap-3">
             <h2 id="picked-title" className="text-[14px] font-semibold text-ink">
               고른 과목 <span className="text-navy">{picks.length}</span>

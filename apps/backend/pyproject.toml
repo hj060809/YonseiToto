@@ -37,4 +37,4 @@ known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
 # 데이터 표라 한 줄에 한 항목을 둔다
-"libs/catalog/seed.py" = ["E501"]
+"libs/catalog/load.py" = ["E501"]

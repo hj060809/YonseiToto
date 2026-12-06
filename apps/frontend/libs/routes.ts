@@ -13,6 +13,19 @@ export const RESULTS_HREF = '/results'
 export const EDIT_HREF = '/timetable'
 // 6단계: 마일리지 배분하기
 export const MILEAGE_HREF = '/mileage'
+// 시간표마다 따로 고치고 배분한다
+export const editHref = (id: number) => `${EDIT_HREF}?id=${id}`
+// 후보에서 고른, 아직 저장하지 않은 시간표 (내용은 sessionStorage, libs/newTimetable.ts)
+export const NEW_TIMETABLE_HREF = `${EDIT_HREF}?new=1`
+export const mileageHref = (id: number) => `${MILEAGE_HREF}?id=${id}`
+
+/** 주소의 ?id= 를 시간표 번호로. 없거나 올바르지 않으면 null */
+export function parseId(value: string | string[] | undefined): number | null {
+  const n = Number(Array.isArray(value) ? value[0] : value)
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+// 마이 페이지: 내 정보와 저장한 시간표
+export const MY_HREF = '/my'
 // 로그인이나 가입을 마친 뒤 갈 곳 (주소에 ?next= 가 없을 때)
 export const AFTER_LOGIN_HREF = '/'
 

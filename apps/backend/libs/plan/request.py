@@ -9,23 +9,29 @@
                                 keepMealTime, maxClassesPerDay, maxConsecutive
     4단계 semester_preferences → priorities, anchor, allocation
 
-과목 번호는 course_codes.id, 학과 번호는 offering_departments.id 다 (engine 의 번호와 같다).
+과목 번호는 courses.id, 학과 번호는 offering_units.id 다 (engine 의 번호와 같다).
 """
 
 import dataclasses
+import math
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.auth.semester import ratio
 from libs.catalog.graduation import find_graduation_credits
-from libs.config import get_settings
+from libs.db.models import Anchor as AnchorPlace
 from libs.db.models import (
+    Building,
     Classification,
+    Classroom,
     Course,
-    CourseInfo,
+    CourseOffering,
+    CourseProfessor,
+    CourseTime,
     SemesterArea,
     SemesterCourse,
     SemesterPreference,
@@ -57,8 +63,6 @@ class Built:
     # 건물 번호 → 좌표, 앵커 → 좌표 (위치 점수용)
     building_points: dict = field(default_factory=dict)
     anchor_points: dict = field(default_factory=dict)
-    # 가짜 강의 시간을 넣은 분반 (테스트용)
-    fake_keys: set = field(default_factory=set)
     # 학점을 채울 때 넣어도 되는 분반 묶음들 (내 전공 → 교양 순서)
     fillers: list = field(default_factory=list)
     # 과목 번호 → 어디서 왔나: required, wanted, optional, area. 없으면 연픽이 채운 과목
@@ -70,26 +74,23 @@ class Built:
 
     @property
     def has_times(self) -> bool:
-        """분반에 강의 시간이 있는가. 없으면 시간표를 찾을 수 없다 (아직 데이터를 모으지 않음)."""
-        return any(s.times for s in self.sections)
+        """분반에 강의 시간이 있는가. 없으면 시간표를 찾을 수 없다."""
+        return any(s.times or s.overlap_times for s in self.sections)
 
 
 async def _area_candidates(
     db: AsyncSession, semester: int, area: str, mine: list[int]
 ) -> list[int]:
+    # 이수구분과 개설 학과는 같은 개설 목록 줄에서 본다 (교차 개설이면 학과마다 이수구분이 다르다)
     statement = (
-        select(CourseInfo.course_code_id)
+        select(Course.course_code_id)
         .distinct()
-        .join(
-            Course,
-            (Course.course_code_id == CourseInfo.course_code_id)
-            & (Course.division == CourseInfo.division),
-        )
-        .join(Classification, Classification.id == CourseInfo.classification_id)
+        .join(CourseOffering, CourseOffering.course_id == Course.id)
+        .join(Classification, Classification.id == CourseOffering.classification_id)
         .where(Course.semester == semester, Classification.name == area)
     )
     if area in plan.MAJOR_AREAS:
-        statement = statement.where(CourseInfo.offering_department_id.in_(mine))
+        statement = statement.where(CourseOffering.offering_unit_id.in_(mine))
     return sorted((await db.scalars(statement)).all())
 
 
@@ -100,81 +101,175 @@ async def _filler_courses(
     major = [o.course_code_id for o in await plan.suggestions(db, user, grade)]
     general = (
         await db.scalars(
-            select(CourseInfo.course_code_id)
+            select(Course.course_code_id)
             .distinct()
-            .join(
-                Course,
-                (Course.course_code_id == CourseInfo.course_code_id)
-                & (Course.division == CourseInfo.division),
-            )
-            .join(Classification, Classification.id == CourseInfo.classification_id)
+            .join(CourseOffering, CourseOffering.course_id == Course.id)
+            .join(Classification, Classification.id == CourseOffering.classification_id)
             .where(Course.semester == semester, Classification.name.in_(FILL_AREAS))
-            .order_by(CourseInfo.course_code_id)
+            .order_by(Course.course_code_id)
             .limit(FILL_AREA_LIMIT)
         )
     ).all()
     return major, [c for c in general if c not in major]
 
 
-async def _sections(
-    db: AsyncSession, semester: int
-) -> tuple[list["tt.Section"], dict[tuple[int, int], str]]:
-    """(참고 학기의 개설 분반, 분반 → 과목 이름). 교수, 강의 시간, 건물은 아직 데이터가 없다."""
-    rows = await db.execute(
-        select(
-            CourseInfo.title,
-            Course.course_code_id,
-            Course.division,
-            CourseInfo.credits,
-            CourseInfo.classification_id,
-            CourseInfo.offering_department_id,
-        )
-        .join(
-            CourseInfo,
-            (CourseInfo.course_code_id == Course.course_code_id)
-            & (CourseInfo.division == Course.division),
-        )
-        .where(Course.semester == semester)
-    )
-    rows = rows.all()
-    sections = [
-        tt.Section(
-            course_code=r.course_code_id,
-            division=r.division,
-            credits=r.credits,
-            professor=0,
-            classification=r.classification_id,
-            departure=r.offering_department_id,
-            times=(),
-        )
-        for r in rows
-    ]
-    return sections, {(r.course_code_id, r.division): r.title for r in rows}
+# 위치 점수용 앵커 → 기준 위치 (anchors 표의 신촌 캠퍼스 이름). 앞은 정문, 뒤는 후문(북문)
+ANCHOR_NAMES = {"front": "정문", "back": "북문"}
+ANCHOR_CAMPUS = "신촌"
+# 엔진은 좌표를 0~10 격자로 본다. 기준 캠퍼스의 문들이 이 안에 들어가게 줄인다
+GRID = 10.0
+METERS_PER_DEGREE = 111_320.0
 
 
 @dataclass
 class Loaded:
     sections: list["tt.Section"]
     titles: dict[tuple[int, int], str]
-    fake_keys: set
+    # 건물 번호 (엔진용 정수) → 좌표, 앵커 → 좌표
     building_points: dict
     anchor_points: dict
+    # 건물 번호 (엔진용 정수) → 건물 이름
+    building_names: dict[int, str] = field(default_factory=dict)
+
+
+def _grid(
+    buildings: list, anchors: list
+) -> tuple[dict[str, tuple[float, float]], dict[tuple[str, str], tuple[float, float]]]:
+    """위도·경도를 미터로 바꾸고, 기준 캠퍼스의 문(기준 위치)들이 0~10 격자에 들어가게 줄인다.
+    건물 좌표는 캠퍼스가 잘못 적힌 것이 있어서 (예: 국제캠퍼스 자리의 신촌 건물) 틀로 쓰지 않는다.
+    문 밖 건물은 격자를 조금 벗어나고, 다른 캠퍼스는 같은 비율로 멀리 놓인다
+    (위치 점수가 0 이 된다)."""
+    base = [(a.latitude, a.longitude) for a in anchors if a.campus == ANCHOR_CAMPUS] or [
+        (b.latitude, b.longitude) for b in buildings
+    ]
+    if not base:
+        return {}, {}
+    lat0 = min(p[0] for p in base)
+    lon0 = min(p[1] for p in base)
+    cos = math.cos(math.radians(lat0))
+
+    def meters(lat: float, lon: float) -> tuple[float, float]:
+        return (lon - lon0) * METERS_PER_DEGREE * cos, (lat - lat0) * METERS_PER_DEGREE
+
+    extent = max(max(meters(*p)) for p in base) or 1.0
+
+    def point(lat: float, lon: float) -> tuple[float, float]:
+        x, y = meters(lat, lon)
+        return x / extent * GRID, y / extent * GRID
+
+    return (
+        {b.id: point(b.latitude, b.longitude) for b in buildings},
+        {(a.campus, a.name): point(a.latitude, a.longitude) for a in anchors},
+    )
 
 
 async def load_sections(db: AsyncSession, semester: int) -> Loaded:
-    """참고 학기의 분반. 개발 환경에서는 비어 있는 강의 시간 등을 가짜로 채운다."""
-    sections, titles = await _sections(db, semester)
-    building_points: dict = {}
-    anchor_points: dict = {}
-    fake_keys: set = set()
-    # FAKE: 테스트용 가짜 데이터 (engine/timetable/fake.py). 진짜 데이터가 모이면 이 블록을 지운다
-    if get_settings().is_development:
-        from timetable import fake
+    """참고 학기의 분반 (교수, 수업 시간, 강의 건물, 캠퍼스) 과 위치 점수용 좌표.
 
-        sections, fake_keys = fake.fill_sections(sections)
-        building_points, anchor_points = fake.BUILDING_POINTS, fake.ANCHOR_POINTS
-    # FAKE 끝
-    return Loaded(sections, titles, fake_keys, building_points, anchor_points)
+    건물은 그 분반 수업 시간들의 강의실 건물 중 가장 많이 쓰는 것이다.
+    겹쳐도 되는 강의실 (classrooms.allows_overlap, 동영상콘텐츠 등) 의 칸은
+    overlap_times 로 따로 둔다.
+    교수가 없으면 0 (여러 명이면 번호가 가장 작은 교수).
+    강의실이 없으면 건물·캠퍼스를 None 으로 둔다 (엔진이 모르는 값으로 다룬다).
+    """
+    rows = (
+        await db.execute(
+            select(
+                Course.id,
+                Course.title,
+                Course.course_code_id,
+                Course.division,
+                Course.credits,
+            ).where(Course.semester == semester)
+        )
+    ).all()
+    times = (
+        await db.execute(
+            select(
+                CourseTime.course_id,
+                CourseTime.day,
+                CourseTime.period,
+                Classroom.building_id,
+                Classroom.allows_overlap,
+            )
+            .join(Course, Course.id == CourseTime.course_id)
+            .outerjoin(Classroom, Classroom.id == CourseTime.classroom_id)
+            .where(Course.semester == semester)
+            .order_by(CourseTime.course_id, CourseTime.day, CourseTime.period)
+        )
+    ).all()
+    buildings = (await db.scalars(select(Building).order_by(Building.id))).all()
+    anchors = (await db.scalars(select(AnchorPlace))).all()
+    # 개설 목록 (교차 개설이면 여럿). 대표 (sort 0) 가 먼저
+    offerings: dict[int, list] = defaultdict(list)
+    for o in (
+        await db.execute(
+            select(
+                CourseOffering.course_id,
+                CourseOffering.offering_unit_id,
+                CourseOffering.classification_id,
+            )
+            .join(Course, Course.id == CourseOffering.course_id)
+            .where(Course.semester == semester)
+            .order_by(CourseOffering.course_id, CourseOffering.sort)
+        )
+    ).all():
+        offerings[o.course_id].append(o)
+    # 엔진은 분반마다 교수 한 명을 본다. 여러 교수가 함께 가르치면 번호가 가장 작은 교수
+    professor = dict(
+        (
+            await db.execute(
+                select(CourseProfessor.course_id, func.min(CourseProfessor.professor_id))
+                .join(Course, Course.id == CourseProfessor.course_id)
+                .where(Course.semester == semester)
+                .group_by(CourseProfessor.course_id)
+            )
+        ).all()
+    )
+
+    slots: dict[int, list] = defaultdict(list)
+    overlap: dict[int, list] = defaultdict(list)  # 겹쳐도 되는 칸 (동영상콘텐츠 등)
+    used: dict[int, Counter] = defaultdict(Counter)
+    for t in times:
+        (overlap if t.allows_overlap else slots)[t.course_id].append(tt.TimeSlot(t.day, t.period))
+        if t.building_id:
+            used[t.course_id][t.building_id] += 1
+
+    number = {b.id: i for i, b in enumerate(buildings, start=1)}
+    campus_number = {c: i for i, c in enumerate(sorted({b.campus for b in buildings}), start=1)}
+    campus_of = {b.id: campus_number[b.campus] for b in buildings}
+
+    sections = []
+    for r in rows:
+        building = used[r.id].most_common(1)[0][0] if used[r.id] else None
+        sections.append(
+            tt.Section(
+                course_code=r.course_code_id,
+                division=r.division,
+                credits=r.credits,
+                professor=professor.get(r.id, 0),
+                classifications=tuple(o.classification_id for o in offerings[r.id]),
+                departures=tuple(o.offering_unit_id for o in offerings[r.id]),
+                times=tuple(slots[r.id]),
+                overlap_times=tuple(overlap[r.id]),
+                building=number.get(building),
+                campus=campus_of.get(building),
+            )
+        )
+
+    points, anchor_xy = _grid(buildings, anchors)
+    anchor_points = {
+        tt.Anchor(key): anchor_xy[(ANCHOR_CAMPUS, name)]
+        for key, name in ANCHOR_NAMES.items()
+        if (ANCHOR_CAMPUS, name) in anchor_xy
+    }
+    return Loaded(
+        sections=sections,
+        titles={(r.course_code_id, r.division): r.title for r in rows},
+        building_points={number[k]: v for k, v in points.items()},
+        anchor_points=anchor_points,
+        building_names={number[b.id]: b.name for b in buildings},
+    )
 
 
 async def build(db: AsyncSession, user: User) -> Built:
@@ -266,7 +361,7 @@ async def build(db: AsyncSession, user: User) -> Built:
     )
 
     loaded = await load_sections(db, semester)
-    sections, titles, fake_keys = loaded.sections, loaded.titles, loaded.fake_keys
+    sections, titles = loaded.sections, loaded.titles
     building_points, anchor_points = loaded.building_points, loaded.anchor_points
 
     # 학점 채우기 후보: 고른 과목, 안 들을 과목, 수업 안 되는 시간에 걸리는 분반은 뺀다
@@ -315,7 +410,6 @@ async def build(db: AsyncSession, user: User) -> Built:
         resolved=resolved,
         building_points=building_points,
         anchor_points=anchor_points,
-        fake_keys=fake_keys,
         fillers=fillers,
         sources=sources,
     )
