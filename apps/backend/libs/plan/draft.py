@@ -41,6 +41,18 @@ class Entry:
     division: int
     # SOURCES 중 하나
     source: str = "manual"
+    # 실습 분반 (없으면 0)
+    practice_division: int = 0
+
+    @property
+    def key(self) -> tuple[int, int, int]:
+        return self.course_code_id, self.division, self.practice_division
+
+
+def key_of(x: dict) -> tuple[int, int, int]:
+    """저장한 시간표 분반 (semester_timetables.sections 의 한 항목) → (학정 번호, 분반, 실습 분반).
+    실습 분반을 두기 전에 저장한 항목은 실습 분반이 없어 0 으로 본다."""
+    return x["course_code_id"], x["division"], x.get("practice_division", 0)
 
 
 @dataclass
@@ -79,7 +91,8 @@ def entries_of(row: SemesterTimetable | None) -> list[Entry]:
     if row is None:
         return []
     return [
-        Entry(e["course_code_id"], e["division"], e.get("source", "manual")) for e in row.sections
+        Entry(e["course_code_id"], e["division"], e.get("source", "manual"), key_of(e)[2])
+        for e in row.sections
     ]
 
 
@@ -99,18 +112,19 @@ async def details(db: AsyncSession, entries: list[Entry]) -> list[Shown]:
     return [
         Shown(e, by_key[k], loaded.titles.get(k, str(e.course_code_id)), loaded.details.get(k))
         for e in entries
-        if (k := (e.course_code_id, e.division)) in by_key
+        if (k := e.key) in by_key
     ]
 
 
 async def divisions(db: AsyncSession, course_code_id: int) -> list[Shown]:
     loaded = await _loaded(db)
     found = sorted(
-        (s for s in loaded.sections if s.course_code == course_code_id), key=lambda s: s.division
+        (s for s in loaded.sections if s.course_code == course_code_id),
+        key=lambda s: (s.division, s.practice_division),
     )
     return [
         Shown(
-            Entry(s.course_code, s.division),
+            Entry(s.course_code, s.division, practice_division=s.practice_division),
             s,
             loaded.titles.get(s.key, str(s.course_code)),
             loaded.details.get(s.key),
@@ -162,7 +176,12 @@ async def _check(
 
 def _plain(entries: list[Entry]) -> list[dict]:
     return [
-        {"course_code_id": e.course_code_id, "division": e.division, "source": e.source}
+        {
+            "course_code_id": e.course_code_id,
+            "division": e.division,
+            "practice_division": e.practice_division,
+            "source": e.source,
+        }
         for e in entries
     ]
 
@@ -176,8 +195,8 @@ def _clean_name(name: str) -> str:
     return name
 
 
-def _keys(sections) -> set[tuple[int, int]]:
-    return {(x["course_code_id"], x["division"]) for x in sections}
+def _keys(sections) -> set[tuple[int, int, int]]:
+    return {key_of(x) for x in sections}
 
 
 async def _rows(db: AsyncSession, user: User) -> list[SemesterTimetable]:
@@ -268,25 +287,10 @@ async def save(
     # 6단계에서 정한 마일리지는 과목 구성이 그대로일 때만 둔다.
     # 배분은 시간표 전체를 보고 정하므로 과목이 하나라도 바뀌면 모두 지우고 새 추천에서 시작한다.
     old = row.sections or []
-    same = {(x["course_code_id"], x["division"]) for x in old} == {
-        (e.course_code_id, e.division) for e in entries
-    }
-    mileage = (
-        {
-            (x["course_code_id"], x["division"]): x["mileage"]
-            for x in old
-            if x.get("mileage") is not None
-        }
-        if same
-        else {}
-    )
+    same = {key_of(x) for x in old} == {e.key for e in entries}
+    mileage = {key_of(x): x["mileage"] for x in old if x.get("mileage") is not None} if same else {}
     row.sections = [
-        x
-        | (
-            {"mileage": mileage[k]}
-            if (k := (x["course_code_id"], x["division"])) in mileage
-            else {}
-        )
+        x | ({"mileage": mileage[k]} if (k := key_of(x)) in mileage else {})
         for x in _plain(entries)
     ]
     row.confirmed = confirm

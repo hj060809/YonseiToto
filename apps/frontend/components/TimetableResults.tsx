@@ -96,6 +96,7 @@ export function TimetableResults() {
       sections: c.courses.map((x) => ({
         courseCodeId: x.courseCodeId,
         division: x.division,
+        practiceDivision: x.practiceDivision,
         source: x.source,
       })),
     })

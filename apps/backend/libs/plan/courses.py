@@ -62,7 +62,7 @@ class CourseOption:
     course_code_id: int
     code: str
     title: str
-    credits: int
+    credits: float
     classification: str
     department_name: str | None
     is_my_major: bool
@@ -123,7 +123,7 @@ def _options_query(semester: int, mine: list[int] | set[int] = ()):
         .join(Classification, Classification.id == CourseOffering.classification_id)
         .join(OfferingUnit, OfferingUnit.id == CourseOffering.offering_unit_id)
         .outerjoin(Department, Department.id == OfferingUnit.department_id)
-        .where(Course.semester == semester)
+        .where(Course.semester == semester, Course.closed.is_(False))
         .group_by(CourseCode.id, CourseCode.code, Course.title)
     )
 
@@ -236,7 +236,7 @@ async def areas(db: AsyncSession, user: User) -> list[AreaOption]:
         .select_from(Course)
         .join(CourseOffering, CourseOffering.course_id == Course.id)
         .join(Classification, Classification.id == CourseOffering.classification_id)
-        .where(Course.semester == semester, in_scope)
+        .where(Course.semester == semester, Course.closed.is_(False), in_scope)
         .group_by(Classification.name)
     )
     options = [

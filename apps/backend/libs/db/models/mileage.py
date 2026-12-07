@@ -28,6 +28,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -104,7 +105,10 @@ class Professor(Base):
 
 
 class Course(Base):
-    """학기별 과목. (학기, 학정 번호, 분반, 실습 분반) 하나에 한 줄. 실습 분반이 없으면 0.
+    """학기별 과목. (학기, 학정 번호, 분반, 실습 분반) 하나에 한 줄.
+
+    실습 분반은 편람의 학정번호-분반-실습분반 의 마지막 번호다 (예: EEE4610-01-02 이면 2).
+    실습 분반마다 수업 시간과 마일리지 결과가 따로 있다. 실습 분반이 없는 과목은 0.
 
     과목명, 학점, 대상 학년은 학기·분반마다 다를 수 있어서 (과목명 변경) 이 줄에 둔다.
     개설 단위와 이수구분은 한 수업을 여러 단위가 함께 열 수 있어서 (교차 개설)
@@ -123,10 +127,13 @@ class Course(Base):
     division: Mapped[int]
     practice_division: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))
-    credits: Mapped[int]
-    capacity: Mapped[int]
-    max_mileage: Mapped[int]
-    major_quota: Mapped[int]  # 전공자 정원 (명)
+    credits: Mapped[float] = mapped_column(Float)  # 0.5 학점 과목이 있다 (채플, RC자기주도활동)
+    # 폐강 (편람의 폐강 표시). 폐강 분반도 기록으로 두되 시간표 후보와 과목 목록에서는 뺀다
+    closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # 아래 셋은 마일리지 결과에서만 알 수 있다. 결과를 받지 않았거나 빈 응답이면 NULL
+    capacity: Mapped[int | None]
+    max_mileage: Mapped[int | None]
+    major_quota: Mapped[int | None]  # 전공자 정원 (명)
 
 
 class CourseOffering(Base):

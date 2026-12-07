@@ -53,7 +53,7 @@ class Course:
     course_code: int    # 학정 번호 (번호표 번호)
     division: int       # 분반 (1000 미만)
     title: str          # 과목명
-    credits: int        # 학점
+    credits: float      # 학점 (0.5 학점 과목이 있다)
     targetGrade: tuple[int] # 과목 대상 학년
     classification: int # 이수구분 (번호표 번호). 교차 개설이면 대표 개설 학과의 값
     college: int        # 개설대학 (번호표 번호). 대표 개설 학과의 단과대학

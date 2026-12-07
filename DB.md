@@ -76,18 +76,18 @@
 	- id: Primary Key
 	- code: 학정 번호 (예: KOR1001)
 
-## courses: 학기별 과목 ((학기, 학정 번호, 분반, 실습 분반) 하나에 한 줄)
+## courses: 학기별 과목 ((학기, 학정 번호, 분반, 실습 분반) 하나에 한 줄. 편람의 폐강이 아닌 모든 실습 분반. 폐강 분반은 예전에 넣은 것만 남아 있다)
 	- id: Primary Key
 	- course_code_id: 학정 번호
 	- title: 과목명
 	- semester: 학기
 	- division: 분반
-	- practice_division: 실습 분반 (없으면 0)
+	- practice_division: 실습 분반 (편람의 학정번호-분반-실습분반 의 마지막 번호. 없으면 0. 예전 레포 데이터에서 온 분반은 0)
 	- area_id: 대학교양 세부 영역
-	- credits: 학점
-	- capacity: 정원
-	- max_mileage: 마일리지 상한
-	- major_quota: 전공자 정원 (명)
+	- credits: 학점 (실수. 0.5 학점 과목이 있다)
+	- capacity: 정원. 마일리지 결과가 없으면 NULL
+	- max_mileage: 마일리지 상한. 마일리지 결과가 없으면 NULL
+	- major_quota: 전공자 정원 (명). 마일리지 결과가 없으면 NULL
 
 ## course_offerings: 과목의 개설 목록 (교차 개설이면 여러 행. 같은 수업을 여러 개설 단위가 연다)
 	- course_id: 교과 아이디

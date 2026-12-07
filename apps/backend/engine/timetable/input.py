@@ -75,7 +75,7 @@ class Section:
     """이번 학기 개설 분반 하나. 시간표 탐색과 resolve 의 재료."""
     course_code: int                # 학정 번호
     division: int                   # 분반
-    credits: int                    # 학점
+    credits: float                  # 학점 (0.5 학점 과목이 있다)
     professor: int                  # 교수
     classifications: tuple[int, ...]  # 이수구분들 (교차 개설이면 개설 학과마다 다를 수 있다)
     departures: tuple[int, ...]       # 개설 학과들 (교차 개설이면 여럿)
@@ -85,11 +85,14 @@ class Section:
     building: int | None = None     # 강의 건물 (위치 점수용. 강의실에서 알아낸다. 모르면 None)
     campus: int | None = None       # 캠퍼스 (같은 날 다른 캠퍼스 금지 규칙용. 모르면 None)
     rating: float = 0.5             # 학생 선호도 0~1 (교수의 지난 신청 쏠림으로 서비스가 추정. 모르면 0.5)
+    # 실습 분반 (편람의 학정번호-분반-실습분반 의 마지막 번호. 없으면 0).
+    # 같은 분반이라도 실습 분반마다 수업 시간이 다를 수 있어 따로 둔다
+    practice_division: int = 0
 
     @property
-    def key(self) -> tuple[int, int]:
-        """(학정 번호, 분반)."""
-        return self.course_code, self.division
+    def key(self) -> tuple[int, int, int]:
+        """(학정 번호, 분반, 실습 분반)."""
+        return self.course_code, self.division, self.practice_division
 
 
 # ═══════════════════════════ 보장할 것 ═══════════════════════════
@@ -205,7 +208,7 @@ REQUIRED_WEIGHT_MARGIN = 1.0    # 필수 과목·묶음 필수의 중요도 = �
 @dataclass
 class ResolvedGroup:
     """후보 분반들 중 서로 다른 과목으로 minCount ~ maxCount 개 (같은 과목의 분반은 하나만 셀 수 있다)."""
-    sections: list[tuple[int, int]]     # 후보 분반 (학정 번호, 분반). 블랙리스트는 이미 뺐다
+    sections: list[tuple[int, int, int]]  # 후보 분반 (학정 번호, 분반, 실습 분반). 블랙리스트는 이미 뺐다
     minCount: int                       # 최소 개수. 필수 과목 1, 묶음 필수 N, 듣고 싶은 과목 0
     maxCount: int                       # 최대 개수. 필수 과목 1, 묶음 필수 후보 과목 수, 듣고 싶은 과목 1
     weight: float                       # 이 묶음에서 고른 과목의 중요도 (마일리지 배분의 Choice.weight)
@@ -215,7 +218,7 @@ class ResolvedGroup:
 @dataclass
 class ResolvedPreferences:
     """시간표 후보의 점수를 매길 선호 사항 (분반 단위로 가공한 것). 어겨도 후보에서 빼지 않는다."""
-    liked: set[tuple[int, int]]             # 듣고 싶은 교수이거나 선호하는 과목 종류인 분반
+    liked: set[tuple[int, int, int]]             # 듣고 싶은 교수이거나 선호하는 과목 종류인 분반
     preferredSlots: set[TimeSlot]           # 듣고 싶은 시간대
     avoidSlots: set[TimeSlot]               # 빼고 싶은 시간대 + 공강 요일 전체
     freeDays: list[int]                     # 공강 요일 (공강 점수용)
@@ -236,7 +239,7 @@ class ResolvedRequest:
     maxCredits: int
     preferences: ResolvedPreferences
 
-    def weight_of(self, section: tuple[int, int]) -> float:
+    def weight_of(self, section: tuple[int, int, int]) -> float:
         """시간표에 넣은 분반의 중요도. 여러 묶음에 들어 있으면 가장 큰 값. 어느 묶음에도 없으면 0."""
         return max((g.weight for g in (*self.required, *self.optional) if section in g.sections), default=0.0)
 
@@ -268,11 +271,11 @@ def resolve(request: TimetableRequest, sections: list[Section],
                  or s.professor in c.excluded.professors
                  or excluded_times.intersection(s.times)}
 
-    def allowed(refs: list[CourseRef]) -> list[tuple[int, int]]:
+    def allowed(refs: list[CourseRef]) -> list[tuple[int, int, int]]:
         return [s.key for s in sections if s.key not in blacklist and any(_matches(r, s) for r in refs)]
 
-    def n_courses(keys: list[tuple[int, int]]) -> int:
-        return len({course for course, _ in keys})
+    def n_courses(keys: list[tuple[int, int, int]]) -> int:
+        return len({k[0] for k in keys})
 
     required_weight = max((w.weight for w in pref.wanted), default=1.0) + REQUIRED_WEIGHT_MARGIN
 

@@ -16,7 +16,8 @@ import { editHref, LOGIN_HREF, MILEAGE_HREF, mileageHref, RESULTS_HREF } from '@
 type Plan = MileagePlanQuery['mileagePlan']
 type Course = Plan['courses'][number]
 
-const keyOf = (c: { courseCodeId: number; division: number }) => `${c.courseCodeId}-${c.division}`
+const keyOf = (c: { courseCodeId: number; division: number; practiceDivision: number }) =>
+  `${c.courseCodeId}-${c.division}-${c.practiceDivision}`
 /** m 점을 걸 때 합격 확률. 0 점은 신청하지 않음 */
 const chance = (c: Course, m: number) => (m > 0 ? (c.curve[Math.min(m, c.curve.length) - 1] ?? 0) : 0)
 const pct = (p: number) => `${Math.round(p * 100)}%`
@@ -187,6 +188,7 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
                   bids: plan.courses.map((c) => ({
                     courseCodeId: c.courseCodeId,
                     division: c.division,
+                    practiceDivision: c.practiceDivision,
                     mileage: bid(c),
                   })),
                 },
@@ -300,7 +302,7 @@ function Editor({
         <div className="min-w-0 flex-1">
           <p className="text-[16px] font-bold leading-snug text-ink">{course.title}</p>
           <p className="mt-0.5 text-[12px] text-muted">
-            {course.division}분반 · {course.credits}학점 · {slotText(course.times)}
+            {course.division}분반{course.practiceDivision ? ` 실습 ${course.practiceDivision}` : ''} · {course.credits}학점 · {slotText(course.times)}
             {course.isInMajor && ' · 전공자'}
             {!course.isFirst && ' · 재수강'}
           </p>

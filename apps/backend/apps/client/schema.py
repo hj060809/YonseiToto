@@ -145,7 +145,7 @@ class CourseOption:
     course_code_id: int
     code: str
     title: str
-    credits: int
+    credits: float
     classification: str
     # 학생 학과와 이어지지 않는 개설 학과(교양 등)는 null
     department_name: str | None
@@ -247,7 +247,7 @@ class TimetableCourse:
     course_code_id: int
     division: int
     title: str
-    credits: int
+    credits: float
     times: list[TimeSlotType]
     building: int | None
     # 학정 번호 (예: MAT2103), 실습 분반 (없으면 0)
@@ -272,7 +272,7 @@ class ScorePart:
 @strawberry.type
 class TimetableCandidate:
     score: float
-    credits: int
+    credits: float
     courses: list[TimetableCourse]
     parts: list[ScorePart]
     # 깎인 이유 (예: 화 점심)
@@ -308,7 +308,7 @@ class TimetableDraft:
     candidate: int | None
     # 마일리지 배분 단계로 넘겼는가
     confirmed: bool
-    credits: int
+    credits: float
     # 2단계에서 정한 최대 학점
     max_credits: int
     updated_at: datetime
@@ -320,8 +320,10 @@ class TimetableDraft:
 class MileageCourse:
     course_code_id: int
     division: int
+    # 실습 분반 (없으면 0)
+    practice_division: int
     title: str
-    credits: int
+    credits: float
     source: str
     times: list[TimeSlotType]
     # 이 과목에 걸 수 있는 최대 마일리지
@@ -353,6 +355,8 @@ class MileageInput:
     course_code_id: int
     division: int
     mileage: int
+    # 실습 분반 (없으면 0)
+    practice_division: int = 0
 
 
 @strawberry.input
@@ -360,6 +364,8 @@ class DraftSectionInput:
     course_code_id: int
     division: int
     source: str = "manual"
+    # 실습 분반 (없으면 0)
+    practice_division: int = 0
 
 
 @strawberry.input
@@ -406,7 +412,7 @@ def _slots(times, overlap_times) -> list[TimeSlotType]:
 def _course(section, title: str, source: str, detail=None) -> TimetableCourse:
     return TimetableCourse(
         code=detail.code if detail else str(section.course_code),
-        practice_division=detail.practice_division if detail else 0,
+        practice_division=section.practice_division,
         professors=detail.professors if detail else [],
         rooms=detail.rooms if detail else [],
         course_code_id=section.course_code,
@@ -656,7 +662,10 @@ class Query:
         row = await drafts.preview(
             info.context.session,
             user,
-            [drafts.Entry(x.course_code_id, x.division, x.source) for x in sections],
+            [
+                drafts.Entry(x.course_code_id, x.division, x.source, x.practice_division)
+                for x in sections
+            ],
             candidate,
         )
         return await _draft(info, user, row)
@@ -674,6 +683,7 @@ class Query:
                 MileageCourse(
                     course_code_id=r.course_code_id,
                     division=r.division,
+                    practice_division=r.practice_division,
                     title=r.title,
                     credits=r.credits,
                     source=r.source,
@@ -900,7 +910,10 @@ class Mutation:
         row = await drafts.create(
             db,
             user,
-            [drafts.Entry(x.course_code_id, x.division, x.source) for x in sections],
+            [
+                drafts.Entry(x.course_code_id, x.division, x.source, x.practice_division)
+                for x in sections
+            ],
             candidate,
             confirm,
         )
@@ -924,7 +937,10 @@ class Mutation:
             db,
             user,
             id,
-            [drafts.Entry(x.course_code_id, x.division, x.source) for x in sections],
+            [
+                drafts.Entry(x.course_code_id, x.division, x.source, x.practice_division)
+                for x in sections
+            ],
             confirm,
         )
         result = await _draft(info, user, row)
@@ -957,7 +973,10 @@ class Mutation:
         user = await _require_user(info)
         db = info.context.session
         await mileages.save(
-            db, user, timetable_id, {(b.course_code_id, b.division): b.mileage for b in bids}
+            db,
+            user,
+            timetable_id,
+            {(b.course_code_id, b.division, b.practice_division): b.mileage for b in bids},
         )
         await db.commit()
         return True

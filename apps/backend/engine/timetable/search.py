@@ -82,17 +82,17 @@ def _mask(section: Section, campuses: set[int]) -> tuple[int, int]:
 @dataclass(frozen=True)
 class _Layer:
     group: int                      # 묶음 번호 (required 다음 optional 순서)
-    options: tuple[tuple[int, int], ...]
+    options: tuple[tuple[int, int, int], ...]
     optional: bool                  # 넣지 않아도 되는 층인가
     ordered: bool                   # 영역 묶음: 앞에서 고른 과목보다 뒤 순서만
 
 
 @dataclass(frozen=True)
 class _State:
-    keys: tuple[tuple[int, int], ...] = ()
+    keys: tuple[tuple[int, int, int], ...] = ()
     courses: frozenset[int] = frozenset()
     mask: int = 0
-    credits: int = 0
+    credits: float = 0
     wanted: float = 0.0             # 넣은 듣고 싶은 과목 중요도 합
     last: dict = field(default_factory=dict, compare=False, hash=False)   # 영역 묶음별 마지막으로 고른 과목 순서
 
@@ -100,8 +100,8 @@ class _State:
 @dataclass
 class Candidate:
     """시간표 후보 하나."""
-    sections: list[tuple[int, int]]     # (학정 번호, 분반)
-    credits: int
+    sections: list[tuple[int, int, int]]     # (학정 번호, 분반, 실습 분반)
+    credits: float
     score: float
     parts: dict[str, float]             # 항목별 점수 (화면 설명용)
     penalties: list[str]                # 깎인 이유
@@ -114,12 +114,12 @@ class SearchResult:
     reason: str | None = None
 
 
-def _layers(request: ResolvedRequest, sections: dict[tuple[int, int], Section]) -> list[_Layer]:
+def _layers(request: ResolvedRequest, sections: dict[tuple[int, int, int], Section]) -> list[_Layer]:
     layers: list[_Layer] = []
     required = sorted(enumerate(request.required), key=lambda g: len(g[1].sections))
     for index, group in required:
         options = tuple(k for k in group.sections if k in sections)
-        courses = {c for c, _ in options}
+        courses = {k[0] for k in options}
         if len(courses) <= 1:
             layers.append(_Layer(index, options, optional=False, ordered=False))
         else:
@@ -143,7 +143,7 @@ def _expand(state: _State, layer: _Layer, sections, masks, request: ResolvedRequ
     group = group_of[layer.group]
     # 영역 묶음은 이미 고른 과목(필수 과목 등)이 그 영역에 들어 있으면 그만큼 덜 고른다
     if layer.ordered:
-        in_group = {c for c, _ in layer.options}
+        in_group = {k[0] for k in layer.options}
         already = len(state.courses & in_group) - state.last.get(layer.group, (0, -1))[0]
         if already > 0:
             done, last = state.last.get(layer.group, (0, -1))
@@ -176,7 +176,7 @@ def _distance(a: tuple[float, float], b: tuple[float, float]) -> float:
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
 
-def score(keys, sections: dict[tuple[int, int], Section], request: ResolvedRequest, wanted: float,
+def score(keys, sections: dict[tuple[int, int, int], Section], request: ResolvedRequest, wanted: float,
           budget: int | None = None, building_points: dict[int, tuple[float, float]] | None = None,
           fill_to: int | None = None) -> tuple[float, dict[str, float], list[str]]:
     """시간표 하나(분반 키 목록)의 (점수, 항목별 점수, 벌점 이유)."""
@@ -256,7 +256,7 @@ def score(keys, sections: dict[tuple[int, int], Section], request: ResolvedReque
     return total, {"coverage": coverage, **parts}, penalties
 
 
-def _fill(state: _State, tiers: list[list[tuple[int, int]]], by_key, masks, request: ResolvedRequest,
+def _fill(state: _State, tiers: list[list[tuple[int, int, int]]], by_key, masks, request: ResolvedRequest,
           fill_to: int, rank) -> _State:
     """목표 학점까지 채울 과목을 하나씩 더한다. 매번 더했을 때 점수가 가장 높은 분반.
 
@@ -309,7 +309,7 @@ def _fits(state: _State, key, by_key, masks, request: ResolvedRequest) -> bool:
 
 def search(request: ResolvedRequest, sections: list[Section], budget: int | None = None,
            building_points: dict[int, tuple[float, float]] | None = None,
-           fillers: list[list[tuple[int, int]]] = (), fill_to: int | None = None, fill_from: int = 30,
+           fillers: list[list[tuple[int, int, int]]] = (), fill_to: int | None = None, fill_from: int = 30,
            fill_branch: int = 6,
            beam_width: int = 300, top_k: int = 5) -> SearchResult:
     """시간표 후보를 점수 순으로 top_k 개까지. 서로 다른 과목 조합이 먼저 온다.

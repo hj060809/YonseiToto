@@ -32,7 +32,7 @@ type CourseOption {
   courseCodeId: Int!
   code: String!
   title: String!
-  credits: Int!
+  credits: Float!
   classification: String!
   departmentName: String
   isMyMajor: Boolean!
@@ -74,6 +74,7 @@ input DraftSectionInput {
   courseCodeId: Int!
   division: Int!
   source: String! = "manual"
+  practiceDivision: Int! = 0
 }
 
 """
@@ -95,8 +96,9 @@ type MileageBudget {
 type MileageCourse {
   courseCodeId: Int!
   division: Int!
+  practiceDivision: Int!
   title: String!
-  credits: Int!
+  credits: Float!
   source: String!
   times: [TimeSlot!]!
   cap: Int!
@@ -112,6 +114,7 @@ input MileageInput {
   courseCodeId: Int!
   division: Int!
   mileage: Int!
+  practiceDivision: Int! = 0
 }
 
 type MileagePlan {
@@ -306,7 +309,7 @@ input TimeSlotInput {
 
 type TimetableCandidate {
   score: Float!
-  credits: Int!
+  credits: Float!
   courses: [TimetableCourse!]!
   parts: [ScorePart!]!
   penalties: [String!]!
@@ -316,7 +319,7 @@ type TimetableCourse {
   courseCodeId: Int!
   division: Int!
   title: String!
-  credits: Int!
+  credits: Float!
   times: [TimeSlot!]!
   building: Int
   code: String!
@@ -334,7 +337,7 @@ type TimetableDraft {
   courses: [TimetableCourse!]!
   candidate: Int
   confirmed: Boolean!
-  credits: Int!
+  credits: Float!
   maxCredits: Int!
   updatedAt: DateTime!
   savedMileage: Int

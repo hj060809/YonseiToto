@@ -88,8 +88,9 @@ def warm() -> None:
 class Row:
     course_code_id: int
     division: int
+    practice_division: int
     title: str
-    credits: int
+    credits: float
     source: str
     times: list
     # 다른 수업과 겹쳐도 되는 칸 (동영상콘텐츠 등)
@@ -164,13 +165,15 @@ async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
     if not row.confirmed:
         raise BusinessException("먼저 시간표를 확정해 주세요.", "NO_CONFIRMED_TIMETABLE")
     entries = drafts.entries_of(row)
-    saved = {(e["course_code_id"], e["division"]): e.get("mileage") for e in row.sections}
+    saved = {drafts.key_of(e): e.get("mileage") for e in row.sections}
     shown = await drafts.details(db, entries)
     status, pref, retakes, mine, completion = await _student_parts(db, user)
     loaded = await asyncio.to_thread(_load)
 
-    present = [s for s in shown if s.section.key in loaded.upcoming]
-    missing = [s.title for s in shown if s.section.key not in loaded.upcoming]
+    # bet 은 분반을 (학정 번호, 분반) 으로 본다.
+    # 실습 분반이 여럿이면 번호가 가장 작은 것의 기록이다 (bet/data/loader.py)
+    present = [s for s in shown if s.section.key[:2] in loaded.upcoming]
+    missing = [s.title for s in shown if s.section.key[:2] not in loaded.upcoming]
     if not present:
         raise BusinessException("마일리지를 계산할 수 있는 과목이 없어요.", "NO_MILEAGE_COURSES")
 
@@ -182,7 +185,7 @@ async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
         for s in present
     ]
     # 이 과목을 연 학과 중 하나라도 내 학과면 전공자 (교차 개설)
-    in_major = [bool(set(loaded.upcoming[s.section.key].departures) & mine) for s in present]
+    in_major = [bool(set(loaded.upcoming[s.section.key[:2]].departures) & mine) for s in present]
     first = [s.section.course_code not in retakes for s in present]
     choices = [
         Choice(s.section.course_code, s.section.division, m, w, f)
@@ -204,7 +207,7 @@ async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
         creditCompletionRate=completion if completion is not None else STANDARD_COMPLETION_RATE,
         earnedBefPerAllowed=earned if earned is not None else STANDARD_EARNED_RATE,
     )
-    keys = [s.section.key for s in present]
+    keys = [s.section.key[:2] for s in present]
     curves, bids, caps = await asyncio.to_thread(_compute, student, keys)
 
     return Plan(
@@ -213,6 +216,7 @@ async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
             Row(
                 course_code_id=s.section.course_code,
                 division=s.section.division,
+                practice_division=s.section.practice_division,
                 title=s.title,
                 credits=s.section.credits,
                 source=s.entry.source,
@@ -234,18 +238,18 @@ async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
 
 
 async def save(
-    db: AsyncSession, user: User, timetable_id: int, bids: dict[tuple[int, int], int]
+    db: AsyncSession, user: User, timetable_id: int, bids: dict[tuple[int, int, int], int]
 ) -> None:
     row = await drafts.get(db, user, timetable_id)
     if not row.confirmed:
         raise BusinessException("먼저 시간표를 확정해 주세요.", "NO_CONFIRMED_TIMETABLE")
-    keys = {(e["course_code_id"], e["division"]) for e in row.sections}
+    keys = {drafts.key_of(e) for e in row.sections}
     if not set(bids) <= keys:
         raise BusinessException("시간표에 없는 과목이 있어요.", "UNKNOWN_SECTION")
     loaded = await asyncio.to_thread(_load)
     budget = user.profile.mileage_budget if user.profile else 0
     for key, m in bids.items():
-        course = loaded.upcoming.get(key)
+        course = loaded.upcoming.get(key[:2])
         cap = int(course.maxMileage) if course else MAX_PER_COURSE
         if not 0 <= m <= cap:
             raise BusinessException(f"한 과목에 0~{cap}점을 걸 수 있어요.", "INVALID_MILEAGE")
@@ -256,9 +260,7 @@ async def save(
             f"{MAX_PER_COURSE}점은 한 과목에만 걸 수 있어요.", "TOO_MANY_MAX_BIDS"
         )
     row.sections = [
-        {**e, "mileage": bids[(e["course_code_id"], e["division"])]}
-        if (e["course_code_id"], e["division"]) in bids
-        else e
+        {**e, "mileage": bids[drafts.key_of(e)]} if drafts.key_of(e) in bids else e
         for e in row.sections
     ]
     await db.flush()

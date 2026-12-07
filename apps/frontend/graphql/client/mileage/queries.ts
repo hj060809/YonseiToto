@@ -10,6 +10,7 @@ export const MILEAGE_PLAN = gql(`
       courses {
         courseCodeId
         division
+        practiceDivision
         title
         credits
         source

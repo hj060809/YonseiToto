@@ -1,22 +1,30 @@
 """crawl/ 의 수업시간표 CSV 로 분반 정보를 DB 에 채운다.
 
-    crawl/classes.csv, class_times.csv, class_grade_quotas.csv, bids.csv
-        crawl/course/crawl.py 가 만든다
+    crawl/classes.csv, class_times.csv, class_grade_quotas.csv, class_offerings.csv, bids.csv
+        crawl/course/crawl.py 가 만든다 (raw/ 의 공식 수업시간표 응답에서)
     crawl/classrooms.csv   강의실 문자열 → 건물·호수. crawl/buildings/classrooms.py 가 만든다
 
 실행 (apps/backend 에서, `python -m libs.catalog.load` 다음. 건물이 있어야 강의실을 넣는다)
     python -m libs.catalog.classes
 
-DB 에 이미 있는 학기별 과목 (예전 마일리지 데이터)
-    교수, 수업 시간·강의실, 그 학기의 과목명과 대상 학년을 채운다.
-    정원, 마일리지 상한, 학점, 신청 기록은 그대로 둔다.
-    예전 데이터는 실습 분반을 나누지 않았다 (practice_division 이 모두 0).
-    그래서 실습 분반 0 이 CSV 에 없으면 (학기, 과목, 분반) 이 같은 줄 중
-    실습 분반 번호가 가장 작은 줄을 그 분반에 쓴다.
-DB 에 없는 학기별 과목
-    정원과 마일리지 상한이 있는 줄 (마일리지 결과까지 받은 분반) 만 새로 넣는다.
-    학기, 학정 번호, 이수구분, 개설 단위가 없으면 만들고 학년 정원과 신청 기록도 넣는다.
+분반 = (학기, 학정 번호, 분반, 실습 분반). CSV 한 줄이 DB 분반 하나다.
+    예전 레포 데이터에는 실습 분반 번호가 없어 DB 에 0 으로 들어 있다.
+    편람에 그 분반의 실습 분반 0 이 없으면, DB 의 실습 분반 0 을
+    편람의 (폐강이 아닌) 가장 작은 실습 분반 번호로 바꾼다. 레포 신청 기록은 그 분반에 남는다.
+편람 수업 시간에 음수 교시가 있는 분반 (예: '금-1,0,14') 은 넣지 않는다.
+    DB 에 있으면 그 분반과 신청 기록, 학년 정원, 개설 목록, 대상 학년, 교수, 수업 시간을 지운다.
+폐강 분반 (CSV 의 closed = 1) 도 다른 분반처럼 넣고 courses.closed 에 폐강 표시를 한다.
+    폐강 분반은 시간표 후보와 과목 목록에서 뺀다 (libs/plan).
+DB 에 이미 있는 분반
+    과목명, 학점, 대상 학년, 교수, 수업 시간·강의실을 CSV 값으로 바꾼다.
+    정원, 마일리지 상한, 전공자 정원, 신청 기록은 그대로 둔다.
+DB 에 없는 분반
+    편람의 모든 분반을 넣는다. 정원·상한이 비거나 0 이면 (마일리지 결과를 받지 않았거나 빈 응답)
+    정원, 마일리지 상한, 전공자 정원을 NULL 로 둔다. 있으면 학년 정원과 신청 기록도 넣는다.
+    학기, 학정 번호, 이수구분, 개설 단위가 없으면 만든다.
 개설 목록 (course_offerings) 은 class_offerings.csv 의 교차 개설 목록을 모두 넣는다.
+    이미 있는 개설 단위의 이수구분이 공식 값과 다르면 (레포 값) 공식 값으로 바꾼다.
+    공식 목록에 없는 개설 단위 (레포에서 온 것) 는 지운다.
 교수 칸은 '지창구,도지환' 처럼 여러 명이면 쉼표로 나눠 course_professor 에 한 명씩 넣는다.
 
 여러 번 돌려도 된다. 수업 시간은 지우고 다시 넣고, 신청 기록은 그 분반에 하나도 없을 때만 넣는다.
@@ -27,6 +35,7 @@ DB 에 없는 학기별 과목
 """
 
 import csv
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -171,6 +180,65 @@ def load_classrooms(session: Session) -> dict[str, int]:
     return out
 
 
+def _int_or_none(value: str) -> int | None:
+    """빈 칸이나 0 은 NULL (마일리지 결과가 없는 분반)."""
+    number = int(value or 0)
+    return number or None
+
+
+CHUNK = 1000  # IN (...) 하나에 넣는 번호 수
+NEGATIVE_PERIOD = re.compile(r"-\d")  # 편람 수업 시간의 음수 교시 (예: '금-1,0,14')
+
+
+def _delete_rows(session: Session, tables, ids: list[int]) -> None:
+    """tables 에서 course_id 가 ids 인 줄을 지운다. 줄마다 묻지 않고 묶어서 지운다."""
+    for i in range(0, len(ids), CHUNK):
+        part = ids[i : i + CHUNK]
+        for table in tables:
+            session.execute(delete(table).where(table.course_id.in_(part)))
+
+
+def _sync_offerings(
+    session: Session,
+    look: "_Lookup",
+    target: Course,
+    listed: list[dict[str, str]],
+    existing: dict[int, dict[int, CourseOffering]],
+    counts: dict[str, int],
+) -> None:
+    """개설 목록을 공식 목록 (listed: 그 분반이 나온 목록 줄들) 과 같게 맞춘다.
+
+    없는 개설 단위는 더하고, 이수구분이 다르면 (레포 값) 공식 값으로 바꾸고,
+    공식 목록에 없는 개설 단위 (레포에서 온 것) 는 지운다. 대표 (sort 0) 는 남은 것 중 앞 순서.
+    새 과목은 CSV 줄의 단위가 대표.
+    """
+    have = existing[target.id]
+    official: set[int] = set()
+    for o in listed:
+        unit = look.unit(o["offering_unit_code"], o["offering_unit"])
+        official.add(unit)
+        classification = look.classification(o["classification"])
+        if unit in have:
+            if have[unit].classification_id != classification:
+                have[unit].classification_id = classification
+                counts["fixed_classifications"] += 1
+            continue
+        row = CourseOffering(
+            course_id=target.id,
+            offering_unit_id=unit,
+            classification_id=classification,
+            sort=len(have),
+        )
+        session.add(row)
+        have[unit] = row
+        counts["new_offerings"] += 1
+    for unit in [u for u in have if u not in official]:
+        session.delete(have.pop(unit))
+        counts["removed_offerings"] += 1
+    for i, row in enumerate(sorted(have.values(), key=lambda x: x.sort)):
+        row.sort = i
+
+
 def load_classes(session: Session) -> dict[str, int]:
     look = _Lookup(session)
     rooms = load_classrooms(session)
@@ -187,73 +255,85 @@ def load_classes(session: Session) -> dict[str, int]:
             select(Course, CourseCode.code).join(CourseCode, CourseCode.id == Course.course_code_id)
         )
     }
-    rows = sorted(_rows("classes.csv"), key=_key)
-    first_practice = {}  # (학기, 과목, 분반) → CSV 에서 가장 작은 실습 분반 번호
-    for r in rows:
-        k = _key(r)
-        first_practice.setdefault(k[:3], k[3])
-    next_bid = (session.scalar(select(func.max(Bid.id))) or 0) + 1
+    rows = {_key(r): r for r in _rows("classes.csv")}
     counts = defaultdict(int)
 
-    for r in rows:
-        k = _key(r)
+    # 편람 수업 시간에 음수 교시가 있는 분반은 빼고, DB 에 있으면 지운다
+    odd = {k for k, r in rows.items() if NEGATIVE_PERIOD.search(r["times"])}
+    gone = [db_courses.pop(k).id for k in odd if k in db_courses]
+    tables = (Bid, CourseGradeQuota, CourseOffering, CourseTargetGrade, CourseProfessor, CourseTime)
+    _delete_rows(session, tables, gone)
+    for i in range(0, len(gone), CHUNK):
+        session.execute(delete(Course).where(Course.id.in_(gone[i : i + CHUNK])))
+    for k in odd:
+        del rows[k]
+    counts["odd_times_deleted"] = len(gone)
+    counts["odd_times_skipped"] = len(odd) - len(gone)
+
+    # 레포 분반 (실습 분반 0) 의 번호를 편람의 가장 작은 실습 분반 번호로 바꾼다
+    alive: dict[tuple[int, str, int], list[int]] = defaultdict(list)
+    for k, r in rows.items():
+        if r["closed"] != "1":
+            alive[k[:3]].append(k[3])
+    for section, practices in alive.items():
+        old = (*section, 0)
+        if old in db_courses and old not in rows:
+            new = (*section, min(practices))
+            if new not in db_courses:
+                db_courses[old].practice_division = new[3]
+                db_courses[new] = db_courses.pop(old)
+                counts["renumbered"] += 1
+    session.flush()
+    next_bid = (session.scalar(select(func.max(Bid.id))) or 0) + 1
+
+    # 다시 채울 DB 분반의 대상 학년, 교수, 수업 시간을 먼저 한꺼번에 지운다
+    refill = [db_courses[k].id for k in rows if k in db_courses]
+    _delete_rows(session, (CourseTargetGrade, CourseProfessor, CourseTime), refill)
+    with_bids = set(session.scalars(select(Bid.course_id).distinct()))
+
+    for k, r in rows.items():
+        counts["closed"] += r["closed"] == "1"
         target = db_courses.get(k)
-        if target is None and k[3] == first_practice[k[:3]]:
-            target = db_courses.get((*k[:3], 0))
         if target is None:
-            # 정원·상한이 비거나 0 이면 마일리지 신청을 받지 않는 분반이다
-            if not int(r["capacity"] or 0) or not int(r["max_mileage"] or 0):
-                counts["skipped"] += 1
-                continue
             look.semester(k[0])
+            capacity, max_mileage = _int_or_none(r["capacity"]), _int_or_none(r["max_mileage"])
+            has_mileage = capacity is not None and max_mileage is not None
             target = Course(
                 semester=k[0],
                 course_code_id=look.code(k[1]),
                 title=r["title"],
-                credits=int(float(r["credits"])),
+                credits=float(r["credits"] or 0),
                 division=k[2],
                 practice_division=k[3],
-                capacity=int(r["capacity"]),
-                max_mileage=int(r["max_mileage"]),
-                major_quota=int(r["major_quota"] or 0),
+                capacity=capacity if has_mileage else None,
+                max_mileage=max_mileage if has_mileage else None,
+                major_quota=int(r["major_quota"] or 0) if has_mileage else None,
             )
             session.add(target)
             session.flush()
             db_courses[k] = target
-            for q in quotas.get(k, []):
-                quota = CourseGradeQuota(
-                    course_id=target.id, grade=int(q["grade"]), quota=int(q["quota"])
-                )
-                session.add(quota)
+            if has_mileage:
+                for q in quotas.get(k, []):
+                    quota = CourseGradeQuota(
+                        course_id=target.id, grade=int(q["grade"]), quota=int(q["quota"])
+                    )
+                    session.add(quota)
             counts["new_classes"] += 1
+            counts["new_without_mileage"] += not has_mileage
 
-        # 개설 목록: 공식 목록에 있는 개설 단위를 더한다. 이미 있는 단위는 그대로 둔다
-        # (레포 값과 공식 값이 다른 이수구분은 레포 값을 둔다). 새 과목은 CSV 줄의 단위가 대표
-        have = existing_offerings[target.id]
-        for o in [r, *listings.get(k, [])]:
-            unit = look.unit(o["offering_unit_code"], o["offering_unit"])
-            if unit in have:
-                continue
-            row = CourseOffering(
-                course_id=target.id,
-                offering_unit_id=unit,
-                classification_id=look.classification(o["classification"]),
-                sort=len(have),
-            )
-            session.add(row)
-            have[unit] = row
-            counts["new_offerings"] += 1
+        target.closed = r["closed"] == "1"
+        _sync_offerings(
+            session, look, target, [r, *listings.get(k, [])], existing_offerings, counts
+        )
 
-        # 그 학기의 과목명과 대상 학년 (학기·개설 단위마다 다를 수 있다)
+        # 그 학기의 과목명, 학점, 대상 학년 (학기·개설 단위마다 다를 수 있다)
         target.title = r["title"] or target.title
+        target.credits = float(r["credits"] or 0)
         grades = {int(g) for g in r["target_grades"].split()} or {0}
-        session.execute(delete(CourseTargetGrade).where(CourseTargetGrade.course_id == target.id))
         for g in sorted(grades):
             session.add(CourseTargetGrade(course_id=target.id, grade=g))
-        session.execute(delete(CourseProfessor).where(CourseProfessor.course_id == target.id))
         for professor_id in look.professors_of(r["professor"]):
             session.add(CourseProfessor(course_id=target.id, professor_id=professor_id))
-        session.execute(delete(CourseTime).where(CourseTime.course_id == target.id))
         seen = set()
         for t in times.get(k, []):
             slot = (int(t["day"]), int(t["period"]))
@@ -271,10 +351,7 @@ def load_classes(session: Session) -> dict[str, int]:
         counts["times"] += len(seen)
         counts["filled"] += 1
 
-        has_bids = session.scalar(
-            select(func.count()).select_from(Bid).where(Bid.course_id == target.id)
-        )
-        if not has_bids:
+        if target.id not in with_bids and target.capacity is not None:
             for b in bids.get(k, []):
                 session.add(
                     Bid(
@@ -300,17 +377,17 @@ def load_classes(session: Session) -> dict[str, int]:
 def main() -> None:
     with Session(make_sync_engine()) as session, session.begin():
         counts = load_classes(session)
-        empty = session.scalar(
-            select(func.count())
-            .select_from(Course)
-            .where(~select(CourseProfessor).where(CourseProfessor.course_id == Course.id).exists())
-        )
     print(
-        f"교수·시간을 채운 분반 {counts.get('filled', 0)}, 새 분반 {counts.get('new_classes', 0)},"
+        f"교수·시간을 채운 분반 {counts.get('filled', 0)}, 새 분반 {counts.get('new_classes', 0)}"
+        f" (그중 정원·상한 없음 {counts.get('new_without_mileage', 0)}),"
         f" 수업 시간 {counts.get('times', 0)}칸, 강의실 {counts.get('classrooms', 0)},"
-        f" 새 개설 목록 {counts.get('new_offerings', 0)},"
-        f" 새 신청 기록 {counts.get('new_bids', 0)}, 건너뛴 줄 {counts.get('skipped', 0)}."
-        f" 교수가 빈 과목 {empty}"
+        f" 새 개설 목록 {counts.get('new_offerings', 0)}, 새 신청 기록 {counts.get('new_bids', 0)},"
+        f" 실습 분반 번호를 바꾼 레포 분반 {counts.get('renumbered', 0)},"
+        f" 공식 값으로 바꾼 이수구분 {counts.get('fixed_classifications', 0)},"
+        f" 공식 목록에 없어 지운 개설 단위 {counts.get('removed_offerings', 0)},"
+        f" 음수 교시라 지운 분반 {counts.get('odd_times_deleted', 0)},"
+        f" 음수 교시라 넣지 않은 분반 {counts.get('odd_times_skipped', 0)},"
+        f" 폐강 표시한 분반 {counts.get('closed', 0)}"
     )
 
 

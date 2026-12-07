@@ -145,6 +145,7 @@ function DraftCard({
         sections: draft.courses.map((c) => ({
           courseCodeId: c.courseCodeId,
           division: c.division,
+          practiceDivision: c.practiceDivision,
           source: c.source,
         })),
       },

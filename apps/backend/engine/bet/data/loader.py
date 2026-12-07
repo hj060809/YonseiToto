@@ -3,7 +3,7 @@
 DB 는 백엔드와 같은 것을 쓴다. 연결 주소는 apps/backend/.env 의 DIRECT_URL 이고,
 없으면 로컬 SQLite 파일(crawl/data/yonpick.db)이다. 표 구조는 apps/backend/libs/db/models/mileage.py 참고.
 식별자(과목, 개설 단위, 이수구분, 개설 대학)는 DB 의 번호(정수)를 그대로 꺼낸다.
-실습 분반은 아직 engine 에 넘기지 않는다 (분반 번호만 쓴다).
+정원이나 마일리지 상한이 NULL 인 분반 (마일리지 결과가 없는 분반) 은 읽지 않는다.
 
 사용
     from bet.data.loader import load, vocabulary
@@ -66,27 +66,38 @@ def load(engine: Engine | None = None) -> list[MileageDataset]:
                 .order_by(CourseOffering.course_id, CourseOffering.sort, CourseOffering.offering_unit_id)):
             offerings[k].append((unit, cls))
 
+        # 엔진은 분반을 (학정 번호, 분반) 으로 본다. 실습 분반이 여럿이면 번호가 가장 작은 것 하나만 쓴다
+        # (그 실습 분반의 정원·상한·신청 기록). 다른 실습 분반과 그 신청 기록은 학습에 넣지 않는다
         courses = defaultdict(list)
+        used = set()                            # 쓴 학기별 과목 번호
+        seen = set()                            # 쓴 (학기, 학정 번호, 분반)
         for k, s, c, d, title, credits, capacity, max_mileage, major_quota in conn.execute(
                 select(CourseRow.id, CourseRow.semester, CourseRow.course_code_id, CourseRow.division,
                        CourseRow.title, CourseRow.credits, CourseRow.capacity, CourseRow.max_mileage,
                        CourseRow.major_quota)
+                .where(CourseRow.capacity.is_not(None), CourseRow.max_mileage.is_not(None))
                 .order_by(CourseRow.semester, CourseRow.course_code_id, CourseRow.division,
                           CourseRow.practice_division)):
+            if (s, c, d) in seen:
+                continue
+            seen.add((s, c, d))
+            used.add(k)
             unit, cls = offerings[k][0]          # 대표 (sort 0)
             courses[s].append(Course(
                 course_code=c, division=d, title=title, credits=credits,
                 targetGrade=tuple(target_grades[k]), classification=cls, college=unit_college.get(unit, 0),
-                departure=unit, capacity=capacity, maxMileage=max_mileage, majorQuota=major_quota,
+                departure=unit, capacity=capacity, maxMileage=max_mileage, majorQuota=major_quota or 0,
                 gradeQuotas=grade_quotas[k], departures=tuple(u for u, _ in offerings[k])))
 
         bids = defaultdict(list)
-        for s, c, d, grade, major, mileage, requested, graduate, first, registered, completion, earned in conn.execute(
-                select(CourseRow.semester, CourseRow.course_code_id, CourseRow.division, BidRow.grade,
+        for k, s, c, d, grade, major, mileage, requested, graduate, first, registered, completion, earned in conn.execute(
+                select(CourseRow.id, CourseRow.semester, CourseRow.course_code_id, CourseRow.division, BidRow.grade,
                        BidRow.is_in_major, BidRow.mileage, BidRow.requested, BidRow.is_graduate, BidRow.is_first,
                        BidRow.is_registered, BidRow.credit_completion_rate, BidRow.earned_bef_per_allowed)
                 .join(CourseRow, CourseRow.id == BidRow.course_id)
                 .order_by(BidRow.id)):
+            if k not in used:
+                continue
             bids[s].append(Bid(
                 course_code=c, division=d, grade=grade, isInMajor=bool(major), mileage=mileage,
                 requested=requested, isGraduate=bool(graduate), isFirst=bool(first), isRegistered=bool(registered),

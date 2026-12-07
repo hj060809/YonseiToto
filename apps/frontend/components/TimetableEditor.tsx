@@ -104,12 +104,11 @@ export function TimetableEditor({ id, fresh = false }: { id: number | null; fres
   return <Editor key={info.id} info={info} fresh={null} />
 }
 
-/** 분반 구성(과목, 분반)이 같은가. 순서와 출처는 보지 않는다 */
-export function sameSections(
-  a: { courseCodeId: number; division: number }[],
-  b: { courseCodeId: number; division: number }[],
-) {
-  const key = (x: { courseCodeId: number; division: number }) => `${x.courseCodeId}-${x.division}`
+type SectionKey = { courseCodeId: number; division: number; practiceDivision?: number }
+
+/** 분반 구성(과목, 분반, 실습 분반)이 같은가. 순서와 출처는 보지 않는다 */
+export function sameSections(a: SectionKey[], b: SectionKey[]) {
+  const key = (x: SectionKey) => `${x.courseCodeId}-${x.division}-${x.practiceDivision ?? 0}`
   const left = new Set(a.map(key))
   return left.size === new Set(b.map(key)).size && b.every((x) => left.has(key(x)))
 }
@@ -207,7 +206,12 @@ function Editor({ info, fresh }: { info: Draft; fresh: NewTimetable | null }) {
   const current = courses.find((c) => c.courseCodeId === selected) ?? null
 
   const sections = (list: Course[]) =>
-    list.map((c) => ({ courseCodeId: c.courseCodeId, division: c.division, source: c.source }))
+    list.map((c) => ({
+      courseCodeId: c.courseCodeId,
+      division: c.division,
+      practiceDivision: c.practiceDivision,
+      source: c.source,
+    }))
 
   // 새 시간표: 나갈 때 저장할 내용. 이미 저장했으면 null
   const unsaved = useRef<NewTimetable | null>(fresh)
@@ -518,7 +522,7 @@ function CoursePanel({
       <Divisions
         list={list}
         loading={divisions.loading}
-        current={course.division}
+        current={course}
         others={others}
         onPreview={onPreview}
         onPick={onReplace}
@@ -555,7 +559,7 @@ function Divisions({
 }: {
   list: Course[]
   loading: boolean
-  current?: number
+  current?: { division: number; practiceDivision: number }
   others: Course[]
   onPreview: (c: GridCourse | null) => void
   onPick: (c: Course) => void
@@ -567,9 +571,9 @@ function Divisions({
     <ul className="flex max-h-[14rem] flex-col gap-1 overflow-y-auto pr-2 [scrollbar-width:thin]">
       {list.map((d) => {
         const clash = overlaps(taken, d.times)
-        const now = d.division === current
+        const now = d.division === current?.division && d.practiceDivision === current?.practiceDivision
         return (
-          <li key={d.division}>
+          <li key={`${d.division}-${d.practiceDivision}`}>
             <button
               type="button"
               disabled={clash || now}
@@ -586,7 +590,9 @@ function Divisions({
                     : 'border-line hover:border-navy'
               }`}
             >
-              <span className="w-12 shrink-0 font-semibold text-ink">{d.division}분반</span>
+              <span className="min-w-12 shrink-0 font-semibold text-ink">
+                {d.division}분반{d.practiceDivision ? ` 실습 ${d.practiceDivision}` : ''}
+              </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{slotText(d.times)}</span>
                 <span className="block truncate text-[12px] text-muted">{peopleText(d)}</span>

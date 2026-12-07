@@ -69,10 +69,10 @@ class Built:
     request: "tt.TimetableRequest"
     # 엔진이 쓸 분반 목록
     sections: list["tt.Section"]
-    # (학정 번호, 분반) → 과목 이름
-    titles: dict[tuple[int, int], str] = field(default_factory=dict)
-    # (학정 번호, 분반) → 화면에 보여 줄 분반 정보
-    details: dict[tuple[int, int], Detail] = field(default_factory=dict)
+    # (학정 번호, 분반, 실습 분반) → 과목 이름
+    titles: dict[tuple[int, int, int], str] = field(default_factory=dict)
+    # (학정 번호, 분반, 실습 분반) → 화면에 보여 줄 분반 정보
+    details: dict[tuple[int, int, int], Detail] = field(default_factory=dict)
     # 분반 단위로 가공한 요청. 만족할 수 없는 요청이면 None
     resolved: "tt.ResolvedRequest | None" = None
     # 건물 번호 → 좌표, 앵커 → 좌표 (위치 점수용)
@@ -102,7 +102,11 @@ async def _area_candidates(
         .distinct()
         .join(CourseOffering, CourseOffering.course_id == Course.id)
         .join(Classification, Classification.id == CourseOffering.classification_id)
-        .where(Course.semester == semester, Classification.name == area)
+        .where(
+            Course.semester == semester,
+            Course.closed.is_(False),
+            Classification.name == area,
+        )
     )
     if area in plan.MAJOR_AREAS:
         statement = statement.where(CourseOffering.offering_unit_id.in_(mine))
@@ -120,7 +124,11 @@ async def _filler_courses(
             .distinct()
             .join(CourseOffering, CourseOffering.course_id == Course.id)
             .join(Classification, Classification.id == CourseOffering.classification_id)
-            .where(Course.semester == semester, Classification.name.in_(FILL_AREAS))
+            .where(
+                Course.semester == semester,
+                Course.closed.is_(False),
+                Classification.name.in_(FILL_AREAS),
+            )
             .order_by(Course.course_code_id)
             .limit(FILL_AREA_LIMIT)
         )
@@ -139,14 +147,14 @@ METERS_PER_DEGREE = 111_320.0
 @dataclass
 class Loaded:
     sections: list["tt.Section"]
-    titles: dict[tuple[int, int], str]
+    titles: dict[tuple[int, int, int], str]
     # 건물 번호 (엔진용 정수) → 좌표, 앵커 → 좌표
     building_points: dict
     anchor_points: dict
     # 건물 번호 (엔진용 정수) → 건물 이름
     building_names: dict[int, str] = field(default_factory=dict)
-    # (학정 번호, 분반) → 화면에 보여 줄 분반 정보
-    details: dict[tuple[int, int], Detail] = field(default_factory=dict)
+    # (학정 번호, 분반, 실습 분반) → 화면에 보여 줄 분반 정보
+    details: dict[tuple[int, int, int], Detail] = field(default_factory=dict)
 
 
 def _grid(
@@ -202,7 +210,8 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
                 CourseCode.code,
             )
             .join(CourseCode, CourseCode.id == Course.course_code_id)
-            .where(Course.semester == semester)
+            # 폐강 분반은 시간표 후보로 쓰지 않는다
+            .where(Course.semester == semester, Course.closed.is_(False))
         )
     ).all()
     times = (
@@ -277,6 +286,7 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
             tt.Section(
                 course_code=r.course_code_id,
                 division=r.division,
+                practice_division=r.practice_division,
                 credits=r.credits,
                 professor=professor.get(r.id, 0),
                 classifications=tuple(o.classification_id for o in offerings[r.id]),
@@ -297,12 +307,12 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
     }
     return Loaded(
         sections=sections,
-        titles={(r.course_code_id, r.division): r.title for r in rows},
+        titles={(r.course_code_id, r.division, r.practice_division): r.title for r in rows},
         building_points={number[k]: v for k, v in points.items()},
         anchor_points=anchor_points,
         building_names={number[b.id]: b.name for b in buildings},
         details={
-            (r.course_code_id, r.division): Detail(
+            (r.course_code_id, r.division, r.practice_division): Detail(
                 r.code, r.practice_division, names.get(r.id, []), rooms.get(r.id, [])
             )
             for r in rows

@@ -31,7 +31,8 @@
                        classification, area, offering_unit, offering_unit_code, professor,
                        target_grades, times, classrooms, capacity, max_mileage,
                        major_quota (전공자 정원 인원수),
-                       second_major_as_major (전공자 정원에 제2전공자도 드는가. 화면의 '27(Y)' 괄호)
+                       second_major_as_major (전공자 정원에 제2전공자도 드는가. 화면의 '27(Y)' 괄호),
+                       closed (폐강이면 1. 화면의 '폐강여부')
                        (times, classrooms 는 화면 표기 그대로. 예: '화6,7/목8', '과225/과232')
     class_times.csv    semester, code, division, practice_division, day, period, classroom
                        (day 0 = 월 ... 6 = 일. times 를 '/' 로 나눠 classrooms 와 짝짓는다)
@@ -95,6 +96,7 @@ FILES = {
         "max_mileage",
         "major_quota",
         "second_major_as_major",
+        "closed",
     ],
     "class_times.csv": KEY + ["day", "period", "classroom"],
     "class_offerings.csv": KEY
@@ -323,6 +325,7 @@ def tidy(semester: int, row: dict, info: dict | None, bids: list[dict]) -> dict[
             row.get("lecrmNm") or "",
         ]
         + quota_cells
+        + [1 if row.get("rmvlcYn") == "1" else 0]  # 폐강
     )
     for day, period, room in parse_times(row.get("lctreTimeNm"), row.get("lecrmNm")):
         out["class_times.csv"].append(key + [day, period, room])
