@@ -6,3 +6,4 @@ from .structural import Structural
 from .ensemble import Ensemble
 from .calibrated import Calibrated
 from .demand_bid import DemandBid
+from .context import Context, ContextOrdinalGBM, TieGBM

@@ -170,7 +170,8 @@ function Slide({
       </header>
 
       <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr] lg:gap-8">
-        <WeekGrid courses={candidate.courses} color={color} />
+        {/* 오른쪽 목록·점수와 높이가 비슷하게 칸을 키운다 */}
+        <WeekGrid courses={candidate.courses} color={color} rowHeight="2.6rem" />
 
         <div className="flex min-w-0 flex-col gap-5">
           {/* 과목이 많아도 카드가 길어지지 않게 목록만 스크롤 */}

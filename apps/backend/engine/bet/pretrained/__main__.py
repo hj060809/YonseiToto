@@ -6,6 +6,7 @@
     python -m bet.pretrained --calibrated-logistic   # 같은 비중 Ensemble + 신청자 기준 로지스틱 보정 (몇 배 느림)
     python -m bet.pretrained --demand-bid   # 수요·입찰 분포 모델 (DemandBid) 하나
     python -m bet.pretrained --learned      # 비중 학습한 Ensemble (보정 없음). 학습한 비중을 출력한다
+    python -m bet.pretrained --context      # Context: 맥락 특성 Ensemble + 학습한 동점 승률 q(k)
 
 상위 5개 (이전 백테스트: 2025-2·2026-1, 학기당 가상 장바구니 500개, 효용 ÷ 사후 최적)
     곡선 모델은 모두 Ensemble(EmpBayes + OrdinalGBM + Structural), 같은 비중
@@ -27,7 +28,7 @@ from pathlib import Path
 from ..data.loader import load
 from ..distributor import Distributor
 from ..models.allocators import ChanceConstrainedDP, ExpectedDP, ExpectedDPSpend, ShadowPrice, VariancePenaltyDP
-from ..models.curves import Calibrated, DemandBid, EmpBayes, Ensemble, OrdinalGBM, Structural
+from ..models.curves import Calibrated, Context, DemandBid, EmpBayes, Ensemble, OrdinalGBM, Structural
 
 PRETRAINED_DIR = Path(__file__).parent
 
@@ -41,10 +42,14 @@ def main() -> None:
     parser.add_argument("--learned", action="store_true", help="비중 학습한 Ensemble 로 학습 (보정 없음)")
     parser.add_argument("--calibrated-logistic", action="store_true",
                         help="같은 비중 Ensemble 을 신청자 기준 로지스틱 보정")
+    parser.add_argument("--context", action="store_true",
+                        help="Context (맥락 특성 Ensemble + 학습한 동점 승률 q(k))")
     args = parser.parse_args()
 
     history = load()
-    if args.demand_bid:
+    if args.context:
+        curve_model = Context()
+    elif args.demand_bid:
         curve_model = DemandBid()
     elif args.calibrated_logistic:
         curve_model = Calibrated(Ensemble([EmpBayes(), OrdinalGBM(), Structural()],

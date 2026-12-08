@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { label: '사용 순서', href: '/#how' },
   { label: '평가 기준', href: '/#criteria' },
   { label: '마일리지 배분', href: '/#mileage' },
+  { label: '예측 성능', href: '/#accuracy' },
   { label: '이용 안내', href: '/#principles' },
 ]
 

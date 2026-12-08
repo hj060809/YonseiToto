@@ -353,14 +353,22 @@ function Grid({
     >
       <span />
       {DAYS.map((name, day) => {
-        const free = freeDays.includes(day)
+        const picked = freeDays.includes(day)
+        // 저녁까지 모든 교시를 '수업 안 돼요'로 칠한 날도 공강이다
+        const keys = Array.from({ length: ALL_PERIODS }, (_, i) => keyOf(day, i + 1))
+        const allBlocked = keys.every((k) => slots.get(k) === 'blocked')
+        const free = picked || allBlocked
         return (
           <button
             key={name}
             type="button"
             aria-pressed={free}
             aria-label={`${name}요일 공강`}
-            onClick={() => onToggleDay(day)}
+            // 칠해서 생긴 공강을 다시 누르면 칠한 칸을 지운다
+            onClick={() => {
+              if (picked || !allBlocked) onToggleDay(day)
+              if (allBlocked) onPaint(keys, null)
+            }}
             className={`flex h-12 flex-col items-center justify-center rounded-[8px] text-[14px] transition-colors ${
               free
                 ? 'bg-navy font-semibold text-white'

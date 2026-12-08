@@ -294,10 +294,10 @@ def load_classes(session: Session) -> dict[str, int]:
     for k, r in rows.items():
         counts["closed"] += r["closed"] == "1"
         target = db_courses.get(k)
+        capacity, max_mileage = _int_or_none(r["capacity"]), _int_or_none(r["max_mileage"])
+        has_mileage = capacity is not None and max_mileage is not None
         if target is None:
             look.semester(k[0])
-            capacity, max_mileage = _int_or_none(r["capacity"]), _int_or_none(r["max_mileage"])
-            has_mileage = capacity is not None and max_mileage is not None
             target = Course(
                 semester=k[0],
                 course_code_id=look.code(k[1]),
@@ -305,21 +305,34 @@ def load_classes(session: Session) -> dict[str, int]:
                 credits=float(r["credits"] or 0),
                 division=k[2],
                 practice_division=k[3],
-                capacity=capacity if has_mileage else None,
-                max_mileage=max_mileage if has_mileage else None,
-                major_quota=int(r["major_quota"] or 0) if has_mileage else None,
             )
             session.add(target)
             session.flush()
             db_courses[k] = target
-            if has_mileage:
-                for q in quotas.get(k, []):
-                    quota = CourseGradeQuota(
-                        course_id=target.id, grade=int(q["grade"]), quota=int(q["quota"])
-                    )
-                    session.add(quota)
             counts["new_classes"] += 1
             counts["new_without_mileage"] += not has_mileage
+        # 정원이 비어 있는 분반에 공식 마일리지 결과가 새로 생기면
+        # 정원·상한·전공자 정원·학년 정원을 채운다. 신청 기록은 아래에서 넣는다.
+        # 이미 정원이 있는 분반 (레포나 앞서 받은 결과) 은 건드리지 않는다
+        if target.capacity is None and has_mileage:
+            filled_before = target.id in with_bids
+            target.capacity = capacity
+            target.max_mileage = max_mileage
+            target.major_quota = int(r["major_quota"] or 0)
+            have = set(
+                session.scalars(
+                    select(CourseGradeQuota.grade).where(CourseGradeQuota.course_id == target.id)
+                )
+            )
+            for q in quotas.get(k, []):
+                if int(q["grade"]) not in have:
+                    session.add(
+                        CourseGradeQuota(
+                            course_id=target.id, grade=int(q["grade"]), quota=int(q["quota"])
+                        )
+                    )
+            counts["mileage_filled"] += 1
+            counts["mileage_filled_had_bids"] += filled_before
 
         target.closed = r["closed"] == "1"
         _sync_offerings(
@@ -380,6 +393,8 @@ def main() -> None:
     print(
         f"교수·시간을 채운 분반 {counts.get('filled', 0)}, 새 분반 {counts.get('new_classes', 0)}"
         f" (그중 정원·상한 없음 {counts.get('new_without_mileage', 0)}),"
+        f" 정원을 새로 채운 분반 {counts.get('mileage_filled', 0)}"
+        f" (그중 신청 기록이 이미 있던 분반 {counts.get('mileage_filled_had_bids', 0)}),"
         f" 수업 시간 {counts.get('times', 0)}칸, 강의실 {counts.get('classrooms', 0)},"
         f" 새 개설 목록 {counts.get('new_offerings', 0)}, 새 신청 기록 {counts.get('new_bids', 0)},"
         f" 실습 분반 번호를 바꾼 레포 분반 {counts.get('renumbered', 0)},"

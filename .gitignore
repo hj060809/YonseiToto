@@ -24,3 +24,5 @@ crawl/**/raw/*.txt
 
 # DB 백업 (마이그레이션 전 사본)
 crawl/data/backup/
+crawl/course/collect_queue.txt
+crawl/course/collect.lock

@@ -13,7 +13,7 @@
     findMlgRankResltList.do    신청자 한 명당 한 줄 (건 마일리지, 학년, 전공 여부 등)
   신청자 줄에 학번(stuno)이 오면 받자마자 버린다. 원본에도 남기지 않는다.
 
-학교 서버에 부담을 주지 않도록 요청 사이마다 4~6초를 쉰다 (DELAY). 수강신청 기간에는 돌리지 않는다.
+학교 서버에 부담을 주지 않도록 요청 사이마다 3~4초를 쉰다 (DELAY). 수강신청 기간에는 돌리지 않는다.
 브라우저는 Windows 에 깔린 Edge 를 쓴다 (channel="msedge").
 이미 받은 원본(raw/)이 있는 분반은 마일리지 결과를 다시 요청하지 않는다.
 
@@ -22,6 +22,7 @@
     uv run crawl.py --list-only 2025 1           # 분반 목록만 (마일리지 결과 없이). 개설학과를 안 주면 전부
     uv run crawl.py --rebuild                    # 요청 없이 raw/ 로 CSV 만 다시 만든다
     uv run crawl.py --mileage-only 2025 1 [skip.txt]  # 받아 둔 목록의 분반에 마일리지 결과만 받는다
+    uv run collect.py 2026-2 2026-1              # 학기마다 전체 분반 목록과 빠진 마일리지 결과를 큐로 받는다
 
 --list-only 는 이미 마일리지 기록이 있는 지난 학기(DB 의 2024-1 ~ 2026-1)에서
 교수, 수업 시간, 강의실처럼 빠진 값만 채우려고 쓴다. 이때 classes.csv 의 정원·상한 칸은 비어 있다.
@@ -65,7 +66,7 @@ URL = "https://underwood1.yonsei.ac.kr/com/lgin/SsoCtr/initExtPageWork.do?link=h
 BASE = "https://underwood1.yonsei.ac.kr/sch/sles/SlessyCtr/"
 # 화면이 모든 요청에 붙이는 메뉴 값 (수업시간표 화면 고유값)
 MENU = "_menuId=MTA5MzM2MTI3MjkzMTI2NzYwMDA%3D&_menuNm=&_pgmId=NDE0MDA4NTU1NjY%3D"
-DELAY = (4, 6)
+DELAY = (3, 4)
 CAMPUS = "학부(신촌)"
 SYSINST = "H1"  # 학부(신촌)
 
@@ -405,6 +406,34 @@ def every_target(page: Page) -> list[str]:
         departments = [d for d in all_items(page, 3) if d != "전체"]
         targets += [f"{college}/{d}" for d in departments] or [f"{college}/전체"]
     return targets
+
+
+def list_all(page: Page, year: int, term: int) -> int:
+    """그 학기 모든 개설학과의 분반 목록을 raw/<연도>-<학기>/ 에 받는다. 마일리지 결과는 받지 않는다.
+
+    받아 둔 개설학과 목록은 다시 요청하지 않는다. 못 찾은 개설학과는 건너뛴다. 돌려주는 값은 개설학과 수.
+    """
+    raw = HERE / "raw" / f"{year}-{term}"
+    raw.mkdir(parents=True, exist_ok=True)
+    set_year(page, year)
+    choose(page, 0, f"{term}학기")
+    choose(page, 1, CAMPUS)
+    targets = every_target(page)
+    print(f"{year}-{term}: 개설학과 {len(targets)}곳", flush=True)
+    for n, target in enumerate(targets, 1):
+        college, department = target.split("/")
+        listing = raw / f"{college}_{department}.json"
+        if listing.exists():
+            continue
+        try:
+            rows = search(page, college, department)
+        except SystemExit as e:  # 항목을 못 찾으면 그 개설학과만 건너뛴다
+            print(f"  [{n}/{len(targets)}] {target}: 건너뜀 ({e})", flush=True)
+            continue
+        listing.write_text(json.dumps(rows, ensure_ascii=False, indent=1), "utf-8")
+        print(f"  [{n}/{len(targets)}] {target}: 분반 {len(rows)}개", flush=True)
+        pause()
+    return len(targets)
 
 
 def mileage_only(year: int, term: int, skip_file: str | None) -> None:

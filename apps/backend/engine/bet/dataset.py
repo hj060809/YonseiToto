@@ -53,7 +53,7 @@ class Course:
     course_code: int    # 학정 번호 (번호표 번호)
     division: int       # 분반 (1000 미만)
     title: str          # 과목명
-    credits: float      # 학점 (0.5 학점 과목이 있다)
+    credits: int        # 학점
     targetGrade: tuple[int] # 과목 대상 학년
     classification: int # 이수구분 (번호표 번호). 교차 개설이면 대표 개설 학과의 값
     college: int        # 개설대학 (번호표 번호). 대표 개설 학과의 단과대학
@@ -63,6 +63,8 @@ class Course:
     majorQuota: int             # 전공자 정원 (명)
     gradeQuotas: dict[int, int] # 학년(1~4) → 학년별 정원, 0은 학년 정원 없음
     departures: tuple[int, ...] = ()  # 이 과목을 연 모든 학과 (교차 개설). 학생의 전공자 판정용
+    professors: tuple[int, ...] = ()  # 담당 교수 번호. 모르면 빈 튜플 (Context 모델이 교수 변경 판정에 쓴다)
+    times: tuple[tuple[int, int], ...] = ()  # 강의 시간 (요일 0=월..6=일, 교시). 모르면 빈 튜플
 
 @dataclass
 class MileageDataset:

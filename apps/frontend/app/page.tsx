@@ -2,6 +2,7 @@ import Image from 'next/image'
 import { Footer } from '@/components/Footer'
 import { MileageRuler } from '@/components/MileageRuler'
 import { Navbar } from '@/components/Navbar'
+import { PredictionResults } from '@/components/PredictionResults'
 import { ProbabilityCurve } from '@/components/ProbabilityCurve'
 import { TimetableAnimation } from '@/components/TimetableAnimation'
 import { StartLink } from '@/components/StartLink'
@@ -40,12 +41,6 @@ const RULES = [
   { value: '1과목', label: '36을 걸 수 있는 과목 수' },
 ]
 
-const MISSING_ROWS = [
-  { name: '자료구조', mileage: 20, status: '지난 결과 8학기' },
-  { name: '선형대수', mileage: 12, status: '지난 결과 5학기' },
-  { name: '데이터시각화', mileage: 10, status: null },
-]
-
 const PRINCIPLES = [
   {
     title: '수강신청을 대신하지 않아요',
@@ -61,11 +56,21 @@ const PRINCIPLES = [
   },
 ]
 
-function SectionHead({ id, title, body }: { id: string; title: string; body: string }) {
+function SectionHead({
+  id,
+  title,
+  body,
+  wide = false,
+}: {
+  id: string
+  title: string
+  body: string
+  wide?: boolean // 설명을 넓은 화면에서 한 줄로 쓴다
+}) {
   return (
     <div id={id} className="scroll-mt-24">
       <h2 className="text-[28px] font-bold tracking-[-0.02em] text-ink md:text-[34px]">{title}</h2>
-      <p className="mt-3 max-w-[34rem] text-[16px] leading-[1.7] text-muted">{body}</p>
+      <p className={`mt-3 text-[16px] leading-[1.7] text-muted ${wide ? '' : 'max-w-[34rem]'}`}>{body}</p>
     </div>
   )
 }
@@ -173,47 +178,21 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 정보 부족 과목 */}
-        <section className={`${PAGE_X} border-t border-line py-20 md:py-28`}>
+        {/* 예측 성능 */}
+        <section className={`${PAGE_X} bg-[#f6f8fb] py-20 md:py-28`}>
           <div className={WRAP}>
-          <div className="grid gap-14 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-20">
-            <SectionHead
-              id="missing"
-              title="정보가 부족한 과목"
-              body="지난 결과가 없는 새 과목도 시간표에는 들어가요. 대신 따로 표시하고, 직접 확인한 희망 인원을 넣으면 그 과목의 배분을 다시 계산해요."
-            />
-
-            <div className="border-t border-ink">
-              {MISSING_ROWS.map((r) => (
-                <div
-                  key={r.name}
-                  className={`flex items-center justify-between gap-4 border-b border-line px-1 py-5 ${r.status ? '' : 'bg-lime/25'}`}
-                >
-                  <div>
-                    <p className="text-[17px] font-semibold text-ink">{r.name}</p>
-                    <p className={`mt-0.5 text-[13px] ${r.status ? 'text-muted' : 'font-semibold text-ink'}`}>
-                      {r.status ?? '정보 부족'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    {!r.status && (
-                      <span className="rounded-full border border-ink px-3 py-1.5 text-[13px] font-semibold text-ink">
-                        희망 인원 입력
-                      </span>
-                    )}
-                    <span className="w-10 text-right text-[20px] font-bold tabular-nums text-navy">
-                      {r.mileage}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <SectionHead
+            id="accuracy"
+            wide
+            title="예측 엔진 성능"
+            body="지난 2026-1학기 실제 수강신청 결과로, 연픽 추천대로 마일리지를 걸었을 때를 다른 방법과 비교했어요."
+          />
+          <PredictionResults />
           </div>
         </section>
 
         {/* 원칙 */}
-        <section className={`${PAGE_X} bg-[#f6f8fb] py-20 md:py-28`}>
+        <section className={`${PAGE_X} py-20 md:py-28`}>
           <div className={WRAP}>
           <SectionHead id="principles" title="이용 안내" body="연픽이 하는 일과 하지 않는 일이에요." />
           <ul className="mt-12 grid gap-x-12 md:grid-cols-3">

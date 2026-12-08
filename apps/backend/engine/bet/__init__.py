@@ -2,7 +2,7 @@ from .dataset import Student, Choice, Course
 from .distributor import Distributor
 from pathlib import Path
 
-SOTA_PATH = Path(__file__).parent / "pretrained" / "Ensemble(EmpBayes+OrdinalGBM+Structural)__ChanceConstrainedDP__4046-4051.joblib"
+SOTA_PATH = Path(__file__).parent / "pretrained" / "Context(EmpBayes+ContextOrdinalGBM+Structural,_TieGBM)__ChanceConstrainedDP__4046-4051.joblib"
 
 _sota_model: Distributor | None = None
 

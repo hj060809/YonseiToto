@@ -105,59 +105,6 @@ export function TimetableResults() {
 
   return (
     <div className="mt-6 flex flex-col gap-6">
-      {drafts.length > 0 && (
-        <section aria-label="내 시간표" className="rounded-[14px] border border-navy/25 bg-[#f2f6fb] px-5 py-4">
-          <p className="text-[14px] font-semibold text-navy">
-            내 시간표 <span className="font-normal text-muted">{drafts.length} / {MAX_DRAFTS}</span>
-          </p>
-          <ul className="mt-2 flex flex-col divide-y divide-navy/10">
-            {drafts.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-semibold text-ink">
-                    {draftLabel(d.name)}
-                    {d.confirmed && (
-                      <span className="ml-2 rounded-full bg-navy px-2 py-0.5 text-[11px] font-semibold text-white">
-                        배분으로 넘김
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-[12px] text-muted">
-                    {d.courses.length}과목 {d.credits}학점
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {d.confirmed && (
-                    <Link
-                      href={mileageHref(d.id)}
-                      className="inline-flex h-9 items-center rounded-full border border-navy/40 px-4 text-[13px] font-semibold text-navy hover:bg-white"
-                    >
-                      마일리지
-                    </Link>
-                  )}
-                  <Link
-                    href={editHref(d.id)}
-                    className="inline-flex h-9 items-center rounded-full bg-navy px-4 text-[13px] font-semibold text-white hover:bg-[#002a5a]"
-                  >
-                    고치기
-                  </Link>
-                  <button
-                    type="button"
-                    aria-label={`${d.name} 지우기`}
-                    onClick={() => {
-                      if (!window.confirm(`‘${d.name}’ 시간표를 지울까요? 저장한 마일리지도 함께 지워져요.`)) return
-                      deleteDraft({ variables: { id: d.id } }).catch((e) => setPickError(errorMessage(e)))
-                    }}
-                    className="flex size-9 items-center justify-center rounded-full text-[18px] text-[#a0a8b6] hover:bg-[#fde8e7] hover:text-[#b42318]"
-                  >
-                    ×
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       {pickError && (
         <p role="alert" className="text-[14px] text-[#c2410c]">
           {pickError}
@@ -198,6 +145,56 @@ export function TimetableResults() {
             조건에 맞는 시간표를 찾지 못했어요. 조건을 조금 풀어 보세요.
           </p>
         )
+      )}
+
+      {drafts.length > 0 && (
+        <section aria-label="내 시간표" className="rounded-[14px] border border-navy/25 bg-[#f2f6fb] px-5 py-4">
+          <p className="text-[14px] font-semibold text-navy">
+            이미 만든 시간표가 있어요!{' '}
+            <span className="font-normal text-muted">{drafts.length} / {MAX_DRAFTS}</span>
+          </p>
+          <ul className="mt-2 flex flex-col divide-y divide-navy/10">
+            {drafts.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] font-semibold text-ink">
+                    {draftLabel(d.name)}
+                  </p>
+                  <p className="text-[12px] text-muted">
+                    {d.courses.length}과목 {d.credits}학점
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {d.confirmed && (
+                    <Link
+                      href={mileageHref(d.id)}
+                      className="inline-flex h-9 items-center rounded-full border border-navy/40 px-4 text-[13px] font-semibold text-navy hover:bg-white"
+                    >
+                      마일리지
+                    </Link>
+                  )}
+                  <Link
+                    href={editHref(d.id)}
+                    className="inline-flex h-9 items-center rounded-full bg-navy px-4 text-[13px] font-semibold text-white hover:bg-[#002a5a]"
+                  >
+                    고치기
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`${d.name} 지우기`}
+                    onClick={() => {
+                      if (!window.confirm(`‘${d.name}’ 시간표를 지울까요? 저장한 마일리지도 함께 지워져요.`)) return
+                      deleteDraft({ variables: { id: d.id } }).catch((e) => setPickError(errorMessage(e)))
+                    }}
+                    className="flex size-9 items-center justify-center rounded-full text-[18px] text-[#a0a8b6] hover:bg-[#fde8e7] hover:text-[#b42318]"
+                  >
+                    ×
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {prep.notices.map((n) => (
