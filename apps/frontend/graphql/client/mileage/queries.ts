@@ -5,8 +5,8 @@ export const MILEAGE_PLAN = gql(`
     mileagePlan(timetableId: $timetableId) {
       budget
       maxPerCourse
+      semester
       standardUsed
-      missing
       courses {
         courseCodeId
         division
@@ -21,6 +21,8 @@ export const MILEAGE_PLAN = gql(`
         recommended
         curve
         saved
+        record
+        basedOn
         times {
           day
           period

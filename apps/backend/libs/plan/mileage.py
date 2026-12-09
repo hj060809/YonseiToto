@@ -7,8 +7,10 @@
 모델·과거 기록은 한 번만 불러 모든 요청이 같은 객체를 쓴다 (bet/SERVICE_INPUT.md).
 모델 계산은 잠금 하나로 차례로 처리한다.
 
-이번 학기 개설 정보(정원, 마일리지 상한 등)는 아직 모으지 않아서
-과거 기록의 마지막 학기 개설 정보를 이번 학기 것으로 쓴다. 시간표의 분반도 그 학기에서 왔다.
+분반마다 공식 정원·마일리지 상한이 있는 가장 최근 학기의 개설 정보로 계산한다.
+그런 학기가 하나도 없는 분반은 자동 배분에서 빼고 (0점) 학생이 직접 점수를 넣는다.
+    no_record  전에 열린 적 있는 과목인데 이 분반의 공식 마일리지 기록이 없다
+    new        시간표 분반을 가져온 학기 (plan.reference_semester) 전에는 열린 적 없는 과목이다
 """
 
 import asyncio
@@ -17,7 +19,7 @@ import math
 import threading
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import libs.plan.engine  # noqa: F401  engine 폴더를 import 경로에 넣는다
@@ -46,9 +48,12 @@ WEIGHTS = {
 class _Loaded:
     model: object  # bet.Distributor
     history: list
-    # (학정 번호, 분반) → bet Course. 분반마다 그 분반이 나온 가장 최근 학기의 개설 정보
-    # (가장 최근 학기는 일부 학과만 모았을 수 있어서, 학기 하나만 쓰면 과목이 빠진다)
+    # (학정 번호, 분반) → bet Course. 분반마다 정원·상한이 있는 가장 최근 학기의 개설 정보
     upcoming: dict
+    # (학정 번호, 분반) → upcoming 의 개설 정보를 가져온 학기 번호
+    based_on: dict
+    # 학정 번호 → 그 과목이 DB 에 처음 나온 학기 번호 (정원이 없어도 센다)
+    first_seen: dict
 
 
 _lock = threading.Lock()
@@ -64,12 +69,30 @@ def _load() -> _Loaded:
 
             history = load()
             model = bet.sota_model()
-            upcoming = {}
+            upcoming, based_on = {}, {}
             for dataset in history:  # 학기 순서라 나중 학기가 덮어쓴다
-                upcoming.update({(c.course_code, c.division): c for c in dataset.courses})
-            _loaded = _Loaded(model, history, upcoming)
+                for c in dataset.courses:
+                    upcoming[(c.course_code, c.division)] = c
+                    based_on[(c.course_code, c.division)] = dataset.semester
+            _loaded = _Loaded(model, history, upcoming, based_on, _first_seen())
             log.info("bet 모델을 불러왔다: %s, 과거 %d학기", model.name, len(history))
         return _loaded
+
+
+def _first_seen() -> dict[int, int]:
+    from libs.db.models import Course
+    from libs.db.session import make_sync_engine
+
+    statement = select(Course.course_code_id, func.min(Course.semester)).group_by(
+        Course.course_code_id
+    )
+    with make_sync_engine().connect() as conn:
+        return dict(conn.execute(statement).tuples().all())
+
+
+def semester_text(number: int) -> str:
+    """학기 번호 → "2025-1"."""
+    return f"{(number + 1) // 2}-{1 if number % 2 else 2}"
 
 
 def warm() -> None:
@@ -100,19 +123,24 @@ class Row:
     is_in_major: bool
     is_first: bool
     recommended: int
+    # 공식 기록이 없는 분반은 빈 목록
     curve: list[float]
     # 저장한 마일리지. 저장한 적이 없으면 None
     saved: int | None
+    # predicted (예측함) | no_record (공식 마일리지 기록 없음) | new (새로 개설된 과목)
+    record: str
+    # 예측에 쓴 개설 정보의 학기 ("2025-1"). 예측하지 않았으면 None
+    based_on: str | None
 
 
 @dataclass
 class Plan:
     budget: int
+    # 이번 학기 ("2026-2")
+    semester: str
     rows: list[Row]
     # 동점 조건 중 모르는 값을 기준 학생 값으로 채웠는가
     standard_used: list[str]
-    # 이번 학기 개설 정보를 찾지 못해 뺀 과목
-    missing: list[str]
 
 
 def _compute(student, keys: list[tuple[int, int]]):
@@ -173,17 +201,14 @@ async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
     # bet 은 분반을 (학정 번호, 분반) 으로 본다.
     # 실습 분반이 여럿이면 번호가 가장 작은 것의 기록이다 (bet/data/loader.py)
     present = [s for s in shown if s.section.key[:2] in loaded.upcoming]
-    missing = [s.title for s in shown if s.section.key[:2] not in loaded.upcoming]
-    if not present:
-        raise BusinessException("마일리지를 계산할 수 있는 과목이 없어요.", "NO_MILEAGE_COURSES")
 
     balanced = bool(pref and pref.allocation == "balanced")
-    weights = [
-        math.sqrt(WEIGHTS.get(s.entry.source, 1.0))
-        if balanced
-        else WEIGHTS.get(s.entry.source, 1.0)
-        for s in present
-    ]
+
+    def weight_of(s) -> float:
+        w = WEIGHTS.get(s.entry.source, 1.0)
+        return math.sqrt(w) if balanced else w
+
+    weights = [weight_of(s) for s in present]
     # 이 과목을 연 학과 중 하나라도 내 학과면 전공자 (교차 개설)
     in_major = [bool(set(loaded.upcoming[s.section.key[:2]].departures) & mine) for s in present]
     first = [s.section.course_code not in retakes for s in present]
@@ -208,32 +233,56 @@ async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
         earnedBefPerAllowed=earned if earned is not None else STANDARD_EARNED_RATE,
     )
     keys = [s.section.key[:2] for s in present]
-    curves, bids, caps = await asyncio.to_thread(_compute, student, keys)
+    curves, bids, caps = (
+        await asyncio.to_thread(_compute, student, keys) if present else ([], [], [])
+    )
+    index = {s.section.key: i for i, s in enumerate(present)}
+    number = plan.current_semester_number()
+    reference = await plan.reference_semester(db)
 
-    return Plan(
-        budget=budget,
-        rows=[
-            Row(
-                course_code_id=s.section.course_code,
-                division=s.section.division,
-                practice_division=s.section.practice_division,
-                title=s.title,
-                credits=s.section.credits,
-                source=s.entry.source,
-                times=list(s.section.times),
-                overlap_times=list(s.section.overlap_times),
+    def row_of(s) -> Row:
+        i = index.get(s.section.key)
+        common = dict(
+            course_code_id=s.section.course_code,
+            division=s.section.division,
+            practice_division=s.section.practice_division,
+            title=s.title,
+            credits=s.section.credits,
+            source=s.entry.source,
+            times=list(s.section.times),
+            overlap_times=list(s.section.overlap_times),
+            saved=saved.get(s.section.key),
+        )
+        if i is not None:
+            return Row(
+                **common,
                 cap=caps[i],
                 weight=weights[i],
                 is_in_major=in_major[i],
                 is_first=first[i],
                 recommended=int(bids[i]),
                 curve=[round(float(p), 4) for p in curves[i]],
-                saved=saved.get(s.section.key),
+                record="predicted",
+                based_on=semester_text(loaded.based_on[s.section.key[:2]]),
             )
-            for i, s in enumerate(present)
-        ],
+        seen = loaded.first_seen.get(s.section.course_code)
+        return Row(
+            **common,
+            cap=MAX_PER_COURSE,
+            weight=weight_of(s),
+            is_in_major=False,
+            is_first=s.section.course_code not in retakes,
+            recommended=0,
+            curve=[],
+            record="no_record" if seen is not None and reference and seen < reference else "new",
+            based_on=None,
+        )
+
+    return Plan(
+        budget=budget,
+        semester=semester_text(number),
+        rows=[row_of(s) for s in shown],
         standard_used=standard_used,
-        missing=missing,
     )
 
 

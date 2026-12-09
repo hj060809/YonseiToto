@@ -21,6 +21,12 @@ const keyOf = (c: { courseCodeId: number; division: number; practiceDivision: nu
 /** m 점을 걸 때 합격 확률. 0 점은 신청하지 않음 */
 const chance = (c: Course, m: number) => (m > 0 ? (c.curve[Math.min(m, c.curve.length) - 1] ?? 0) : 0)
 const pct = (p: number) => `${Math.round(p * 100)}%`
+/** 공식 마일리지 기록이 없어 예측하지 않은 과목. 자동 배분에서 빠지고 직접 점수를 넣는다 */
+const manual = (c: Course) => c.record !== 'predicted'
+const RECORD_TEXT: Record<string, string> = {
+  no_record: '공식 마일리지 신청 기록을 찾지 못했어요!',
+  new: '새로 개설된 과목이에요!',
+}
 
 /** 6단계: 확정한 시간표(id)의 과목에 마일리지를 나눈다. 추천에서 시작해 직접 고칠 수 있다.
  * id 가 없으면 가장 최근에 확정한 시간표로 간다. */
@@ -104,7 +110,9 @@ const BANDS = [
   { min: 0.0001, label: '위험 50% 미만', cls: 'bg-[#fde3e3] text-[#8f1c1d] border-[#ec4647]', dot: '#ec4647', ink: '#b42318' },
 ]
 const NONE = { label: '신청 안 함 (0점)', cls: 'bg-[#f1f4f8] text-[#5b6474] border-[#a0a8b6]', dot: '#a0a8b6', ink: '#5b6474' }
+const MANUAL = { label: '예측 없음 (직접 입력)', cls: 'bg-white text-ink border-[#a0a8b6] border-dashed', dot: '#ffffff', ink: '#5b6474' }
 const bandOf = (p: number) => BANDS.find((b) => p >= b.min) ?? NONE
+const bandOfCourse = (c: Course, m: number) => (manual(c) && m > 0 ? MANUAL : bandOf(chance(c, m)))
 
 function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
   const initial = () =>
@@ -127,6 +135,8 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
     serverError,
   ].filter((x): x is string => !!x)
   const expected = plan.courses.reduce((s, c) => s + chance(c, bid(c)), 0)
+  const predicted = plan.courses.filter((c) => !manual(c)).length
+  const hasManual = predicted < plan.courses.length
   const isRecommended = plan.courses.every((c) => bid(c) === c.recommended)
   const dirty = !savedBids || plan.courses.some((c) => savedBids[keyOf(c)] !== bid(c))
 
@@ -135,7 +145,7 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
     setBids((b) => ({ ...b, [keyOf(c)]: Math.max(0, Math.min(c.cap, Math.round(m))) }))
   }
   const current = plan.courses.find((c) => keyOf(c) === selected) ?? plan.courses[0]
-  const color = new Map(plan.courses.map((c) => [c.courseCodeId, bandOf(chance(c, bid(c))).cls]))
+  const color = new Map(plan.courses.map((c) => [c.courseCodeId, bandOfCourse(c, bid(c)).cls]))
 
   return (
     <div className="mt-4 flex flex-col gap-3">
@@ -164,7 +174,8 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
         <p className="text-[13px] text-muted">
           붙을 것으로 보는 과목{' '}
           <strong className="text-[20px] font-bold tabular-nums text-ink">{expected.toFixed(1)}</strong>
-          <span className="tabular-nums"> / {plan.courses.length}</span>
+          <span className="tabular-nums"> / {predicted}</span>
+          {hasManual && <span> (직접 입력 {plan.courses.length - predicted}과목 제외)</span>}
         </p>
         <div className="flex items-center gap-2">
           <button
@@ -215,9 +226,13 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section aria-label="시간표" className="rounded-[16px] border border-line bg-white p-3 sm:p-4">
           <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
-            {[...BANDS, NONE].map((b) => (
+            {[...BANDS, NONE, ...(hasManual ? [MANUAL] : [])].map((b) => (
               <span key={b.label} className="flex items-center gap-1.5">
-                <span aria-hidden className="size-2.5 rounded-full" style={{ background: b.dot }} />
+                <span
+                  aria-hidden
+                  className={`size-2.5 rounded-full ${b === MANUAL ? 'border border-dashed border-[#a0a8b6]' : ''}`}
+                  style={{ background: b.dot }}
+                />
                 {b.label}
               </span>
             ))}
@@ -237,7 +252,7 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
                   <span className="mt-auto flex items-baseline justify-end gap-1 tabular-nums sm:justify-between">
                     <span className="hidden opacity-80 sm:inline">{m}점</span>
                     <span className={`font-bold ${length > 1 ? 'text-[13px] sm:text-[20px]' : 'text-[12px] sm:text-[13px]'}`}>
-                      {m > 0 ? pct(chance(c, m)) : '–'}
+                      {m > 0 ? (manual(c) ? `${m}점` : pct(chance(c, m))) : '–'}
                     </span>
                   </span>
                 </span>
@@ -250,6 +265,7 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
           <Editor
             key={keyOf(current)}
             course={current}
+            semester={plan.semester}
             mileage={bid(current)}
             left={left}
             onChange={(m) => set(current, m)}
@@ -258,11 +274,9 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
       </div>
 
       <p className="text-[12px] leading-[1.6] text-muted">
-        지난 6학기 마일리지 기록으로 학습한 모델이 계산했어요. 이번 학기 개설 정보(정원, 상한)는 아직 없어 지난 학기
-        것을 썼어요.
+        지난 6학기 마일리지 기록으로 학습한 모델이 계산했어요.
         {plan.standardUsed.length > 0 &&
-          ` ${plan.standardUsed.join(', ')}을 몰라 보통 학생 값으로 계산했어요.`}
-        {plan.missing.length > 0 && ` 개설 정보가 없어 뺀 과목: ${plan.missing.join(', ')}.`}{' '}
+          ` ${plan.standardUsed.join(', ')}을 몰라 보통 학생 값으로 계산했어요.`}{' '}
         <Link href={editHref(timetableId)} className="underline hover:text-navy">
           시간표 고치기
         </Link>
@@ -274,23 +288,26 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
 /** 고른 과목의 마일리지를 고친다: −/+, 빠른 버튼, 확률 곡선 누르기. */
 function Editor({
   course,
+  semester,
   mileage,
   left,
   onChange,
 }: {
   course: Course
+  semester: string
   mileage: number
   left: number
   onChange: (m: number) => void
 }) {
   const p = chance(course, mileage)
-  const band = bandOf(p)
+  const band = bandOfCourse(course, mileage)
   const rec = course.recommended
+  const noCurve = manual(course)
   // 남은 점수를 모두 이 과목에
   const all = Math.min(course.cap, mileage + Math.max(0, left))
   const quick = [
     { label: '0점 (신청 안 함)', m: 0 },
-    { label: `추천 ${rec}점`, m: rec },
+    ...(noCurve ? [] : [{ label: `추천 ${rec}점`, m: rec }]),
     { label: '남은 점수 모두', m: all },
   ]
   return (
@@ -309,6 +326,14 @@ function Editor({
         </div>
         <SourceBadge source={course.source} />
       </div>
+      {noCurve ? (
+        <p className="rounded-[10px] bg-[#f5f7fa] px-3 py-2 text-[13px] font-semibold text-ink">
+          {RECORD_TEXT[course.record]}
+        </p>
+      ) : (
+        course.basedOn &&
+        course.basedOn !== semester && <BasedOn basedOn={course.basedOn} semester={semester} />
+      )}
 
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
@@ -332,9 +357,9 @@ function Editor({
         </div>
         <div className="text-right">
           <p className="text-[32px] font-bold leading-none tabular-nums" style={{ color: band.ink }}>
-            {mileage > 0 ? pct(p) : '–'}
+            {mileage > 0 && !noCurve ? pct(p) : '–'}
           </p>
-          <p className="mt-1 text-[11px] text-muted">{band.label.split(' ')[0]}</p>
+          <p className="mt-1 text-[11px] text-muted">{noCurve ? '예측 없음' : band.label.split(' ')[0]}</p>
         </div>
       </div>
 
@@ -352,12 +377,50 @@ function Editor({
         ))}
       </div>
 
-      <Curve course={course} mileage={mileage} onPick={onChange} />
-      <p className="text-[11px] leading-[1.5] text-muted">
-        곡선을 누르면 그 점수로 바뀌어요. 점선은 추천 점수{rec > 0 ? ` (${rec}점, ${pct(chance(course, rec))})` : ''}, 이
-        과목엔 최대 {course.cap}점까지 걸 수 있어요.
-      </p>
+      {noCurve ? (
+        <p className="text-[11px] leading-[1.5] text-muted">
+          합격 확률을 계산할 기록이 없어 자동 배분에서 빼고 0점으로 두었어요. 직접 점수를 넣어 주세요. 이 과목엔 최대{' '}
+          {course.cap}점까지 걸 수 있어요.
+        </p>
+      ) : (
+        <>
+          <Curve course={course} mileage={mileage} onPick={onChange} />
+          <p className="text-[11px] leading-[1.5] text-muted">
+            곡선을 누르면 그 점수로 바뀌어요. 점선은 추천 점수{rec > 0 ? ` (${rec}점, ${pct(chance(course, rec))})` : ''},
+            이 과목엔 최대 {course.cap}점까지 걸 수 있어요.
+          </p>
+        </>
+      )}
     </section>
+  )
+}
+
+/** "2026-1학기 기록으로 예측했어요!" 와 물음표를 누르면 나오는 설명 */
+function BasedOn({ basedOn, semester }: { basedOn: string; semester: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="text-[13px] text-ink">
+      <p className="font-semibold">
+        {basedOn}학기 기록으로 예측했어요!
+        <sup>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label="왜 이 학기 기록으로 예측했나요?"
+            onClick={() => setOpen((o) => !o)}
+            className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full border border-[#a0a8b6] text-[10px] font-bold text-muted hover:border-navy hover:text-navy"
+          >
+            ?
+          </button>
+        </sup>
+      </p>
+      {open && (
+        <p className="mt-1 rounded-[10px] bg-[#f5f7fa] px-3 py-2 text-[12px] leading-[1.6] text-muted">
+          연픽에는 {semester}학기 이 분반의 정원과 마일리지 상한이 아직 없어요. 그래서 이 분반의 공식 정원·상한이
+          있는 가장 최근 학기인 {basedOn}학기 정보로 합격 확률을 계산했어요.
+        </p>
+      )}
+    </div>
   )
 }
 

@@ -333,21 +333,26 @@ class MileageCourse:
     is_first: bool
     # 모델이 추천한 마일리지 (0 이면 신청하지 않음)
     recommended: int
-    # 1~36점을 걸 때의 합격 확률. curve[m - 1] 이 m 점의 확률
+    # 1~36점을 걸 때의 합격 확률. curve[m - 1] 이 m 점의 확률. 예측하지 않은 과목은 빈 목록
     curve: list[float]
     # 저장한 마일리지. 저장한 적이 없으면 null
     saved: int | None
+    # predicted (예측함) | no_record (공식 마일리지 기록 없음) | new (새로 개설된 과목)
+    # no_record 와 new 는 자동 배분에서 빼고 (0점) 학생이 직접 넣는다
+    record: str
+    # 예측에 쓴 개설 정보의 학기 (예: "2025-1"). 예측하지 않았으면 null
+    based_on: str | None
 
 
 @strawberry.type
 class MileagePlan:
     budget: int
+    # 이번 학기 (예: "2026-2")
+    semester: str
     max_per_course: int
     courses: list[MileageCourse]
     # 모르는 동점 조건을 기준 학생 값으로 채운 항목 (예: 총 이수 비율)
     standard_used: list[str]
-    # 개설 정보를 찾지 못해 계산에서 뺀 과목
-    missing: list[str]
 
 
 @strawberry.input
@@ -695,11 +700,13 @@ class Query:
                     recommended=r.recommended,
                     curve=r.curve,
                     saved=r.saved,
+                    record=r.record,
+                    based_on=r.based_on,
                 )
                 for r in result.rows
             ],
             standard_used=result.standard_used,
-            missing=result.missing,
+            semester=result.semester,
         )
 
     @strawberry.field(description="한 과목의 분반과 강의 시간. 로그인해야 한다")

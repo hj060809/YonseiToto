@@ -108,6 +108,8 @@ type MileageCourse {
   recommended: Int!
   curve: [Float!]!
   saved: Int
+  record: String!
+  basedOn: String
 }
 
 input MileageInput {
@@ -119,10 +121,10 @@ input MileageInput {
 
 type MileagePlan {
   budget: Int!
+  semester: String!
   maxPerCourse: Int!
   courses: [MileageCourse!]!
   standardUsed: [String!]!
-  missing: [String!]!
 }
 
 type Mutation {
