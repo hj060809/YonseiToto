@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { ClientApolloProvider } from '@/components/ApolloProvider'
+import { TrialNotice } from '@/components/TrialNotice'
 import './globals.css'
 
 export const metadata: Metadata = { title: '연픽 Yonpick' }
@@ -15,6 +16,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <ClientApolloProvider>{children}</ClientApolloProvider>
+        {/* 임시: 시범 운영 안내 */}
+        <TrialNotice />
       </body>
     </html>
   )

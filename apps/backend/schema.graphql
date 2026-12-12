@@ -196,6 +196,11 @@ type Mutation {
   """6단계에서 고친 과목별 마일리지를 그 시간표에 저장한다"""
   saveMileage(timetableId: Int!, bids: [MileageInput!]!): Boolean!
 
+  """
+  계정과 그 계정의 모든 기록을 지우고 로그아웃한다. email_id 는 확인용으로 다시 적은 이메일 아이디 (@yonsei.ac.kr 앞)
+  """
+  deleteAccount(emailId: String!): Boolean!
+
   """로그아웃한다"""
   logOut: Boolean!
 }

@@ -3,8 +3,9 @@
 import { skipToken, useMutation, useQuery } from '@apollo/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TimetableDraftsQuery } from '@/__generated__/graphql'
+import { DeleteAccount } from '@/components/DeleteAccount'
 import { NameField } from '@/components/TimetableEditor'
 import { colorMap, WeekGrid } from '@/components/timetable/shared'
 import { ME } from '@/graphql/client/auth/queries'
@@ -33,9 +34,11 @@ export function MyPage() {
   const loggedOut = !me.loading && !user
   const list = useQuery(TIMETABLE_DRAFTS, user ? { fetchPolicy: 'network-only' } : skipToken)
   const [error, setError] = useState<string | null>(null)
+  // 탈퇴한 뒤에는 로그인 화면이 아니라 첫 화면으로 간다 (DeleteAccount)
+  const deleted = useRef(false)
 
   useEffect(() => {
-    if (loggedOut) router.replace(`${LOGIN_HREF}?next=${encodeURIComponent(MY_HREF)}`)
+    if (loggedOut && !deleted.current) router.replace(`${LOGIN_HREF}?next=${encodeURIComponent(MY_HREF)}`)
   }, [loggedOut, router])
 
   if (!user) return <p className="mt-8 text-[14px] text-muted">불러오는 중이에요.</p>
@@ -56,12 +59,20 @@ export function MyPage() {
               ` · ${profile.department.name} · ${String(profile.admissionYear % 100).padStart(2, '0')}학번 · ${profile.grade}학년 · 마일리지 ${profile.mileageBudget}점`}
           </p>
         </div>
-        <Link
-          href={PROFILE_HREF}
-          className="inline-flex h-10 items-center rounded-full border border-[#d9dfe8] px-5 text-[14px] text-ink hover:border-navy"
-        >
-          프로필 고치기
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={PROFILE_HREF}
+            className="inline-flex h-10 items-center rounded-full border border-[#d9dfe8] px-5 text-[14px] text-ink hover:border-navy"
+          >
+            프로필 고치기
+          </Link>
+          <DeleteAccount
+            email={user.email}
+            onDeleted={() => {
+              deleted.current = true
+            }}
+          />
+        </div>
       </section>
 
       <section aria-label="내 시간표">

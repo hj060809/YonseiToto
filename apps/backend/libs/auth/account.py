@@ -9,21 +9,33 @@
 세션은 부르는 쪽이 시작한다.
 
 가입한 뒤에는 이메일 말고 내 정보 (학과, 학번, 학년, 마일리지 총량, 이중전공, 부전공) 를
-update_profile 로 고칠 수 있다.
+update_profile 로 고칠 수 있다. delete_account 는 계정과 그 계정의 모든 기록을 지운다.
 """
 
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.auth import email_code
 from libs.auth.semester import semester_number, target_semester
 from libs.catalog.budget import find_budget
-from libs.db.models import Department, Profile, ProfileMajor, SemesterStatus, User
+from libs.db.models import (
+    AuthSession,
+    Department,
+    EmailCode,
+    Profile,
+    ProfileMajor,
+    SemesterArea,
+    SemesterCourse,
+    SemesterPreference,
+    SemesterStatus,
+    SemesterTimetable,
+    User,
+)
 from libs.exceptions import BusinessException
 
 DOMAIN = "yonsei.ac.kr"
@@ -170,6 +182,38 @@ async def update_profile(db: AsyncSession, user: User, data: ProfileInput) -> Pr
         status.grade = data.grade
     await db.flush()
     return profile
+
+
+# 계정 (users.id) 에 딸린 표. 지우는 순서대로 (profile_majors 는 profiles 를 가리킨다)
+_USER_TABLES = (
+    SemesterTimetable,
+    SemesterPreference,
+    SemesterArea,
+    SemesterCourse,
+    SemesterStatus,
+    ProfileMajor,
+    Profile,
+    AuthSession,
+)
+
+
+async def delete_account(db: AsyncSession, user: User, email_id: str) -> None:
+    """계정과 그 계정의 모든 기록을 지운다. 실수를 막으려고 이메일 아이디를 다시 받는다.
+
+    FK 가 모두 ON DELETE CASCADE 지만, DB 설정 (SQLite 의 foreign_keys) 에 기대지 않고
+    표마다 직접 지운다.
+    메일 인증 코드 (email_codes) 는 계정이 아니라 이메일에 붙어 있어서 이메일로 지운다.
+    """
+    if normalize_email(email_id) != user.email:
+        raise BusinessException(
+            "이메일 아이디가 맞지 않아요. 다시 적어 주세요.", "CONFIRM_MISMATCH"
+        )
+    user_id, email = user.id, user.email
+    for model in _USER_TABLES:
+        await db.execute(delete(model).where(model.user_id == user_id))
+    await db.execute(delete(EmailCode).where(EmailCode.email == email))
+    await db.execute(delete(User).where(User.id == user_id))
+    db.expunge(user)
 
 
 async def find_user(db: AsyncSession, email_id: str) -> User:

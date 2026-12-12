@@ -37,3 +37,10 @@ export const LOG_OUT = gql(`
     logOut
   }
 `)
+
+// 계정과 그 계정의 모든 기록을 지운다. emailId 는 확인용으로 다시 적은 이메일 아이디
+export const DELETE_ACCOUNT = gql(`
+  mutation DeleteAccount($emailId: String!) {
+    deleteAccount(emailId: $emailId)
+  }
+`)

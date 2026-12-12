@@ -14,6 +14,7 @@ from libs.auth import rate_limit
 from libs.auth.account import (
     ProfileInput,
     SignUp,
+    delete_account,
     log_in,
     request_code,
     sign_up,
@@ -1072,6 +1073,19 @@ class Mutation:
             timetable_id,
             {(b.course_code_id, b.division, b.practice_division): b.mileage for b in bids},
         )
+        await db.commit()
+        return True
+
+    @strawberry.mutation(
+        description="계정과 그 계정의 모든 기록을 지우고 로그아웃한다."
+        " email_id 는 확인용으로 다시 적은 이메일 아이디 (@yonsei.ac.kr 앞)"
+    )
+    async def delete_account(self, info: Info[Context, None], email_id: str) -> bool:
+        user = await _require_user(info)
+        request, response = _http(info)
+        db = info.context.session
+        await delete_account(db, user, email_id)
+        await end_session(db, request, response)
         await db.commit()
         return True
 
