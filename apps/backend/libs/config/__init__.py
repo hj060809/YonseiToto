@@ -1,13 +1,21 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-# 로컬 SQLite 파일 (수집 데이터와 함께 crawl/data 에 둔다).
-# DATABASE_URL, DIRECT_URL 을 Supabase 로 바꾸면 앱은 이 파일을 쓰지 않는다
-# (db.push 의 원본으로만 쓴다).
-LOCAL_DB = BACKEND_DIR.parents[1] / "crawl" / "data" / "yonpick.db"
+
+
+def local_db() -> Path:
+    """로컬 SQLite 파일 (수집 데이터와 함께 crawl/data 에 둔다). 저장소 안에서 돌 때만 쓴다.
+
+    DATABASE_URL, DIRECT_URL 을 Supabase 로 바꾸면 앱은 이 파일을 쓰지 않는다
+    (db.push 의 원본으로만 쓴다).
+    import 할 때 계산하지 않는다: Docker 이미지 안(/app)에는 저장소 위 폴더가 없어서
+    계산하면 실패한다.
+    """
+    return BACKEND_DIR.parents[1] / "crawl" / "data" / "yonpick.db"
 
 
 class Settings(BaseSettings):
@@ -19,9 +27,12 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:3000"
     session_days: int = 30
     # 앱이 쓰는 비동기 연결 (sqlite+aiosqlite 또는 postgresql+asyncpg)
-    database_url: str = f"sqlite+aiosqlite:///{LOCAL_DB.as_posix()}"
+    # .env 에 값이 없을 때만 로컬 SQLite 경로를 계산한다
+    database_url: str = Field(
+        default_factory=lambda: f"sqlite+aiosqlite:///{local_db().as_posix()}"
+    )
     # 마이그레이션과 데이터 적재가 쓰는 동기 연결 (sqlite 또는 postgresql+psycopg)
-    direct_url: str = f"sqlite:///{LOCAL_DB.as_posix()}"
+    direct_url: str = Field(default_factory=lambda: f"sqlite:///{local_db().as_posix()}")
     client_port: int = 4000
     admin_port: int = 4001
     # 메일 인증 코드를 보내는 SMTP 서버. smtp_host 가 비면

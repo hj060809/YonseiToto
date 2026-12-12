@@ -13,7 +13,7 @@ from sqlalchemy import Integer, delete, insert, select, text
 from sqlalchemy.orm import Session
 
 import libs.db.models  # noqa: F401
-from libs.config import LOCAL_DB, get_settings
+from libs.config import get_settings, local_db
 from libs.db.base import Base
 from libs.db.session import make_sync_engine
 
@@ -60,7 +60,7 @@ def push(source_url: str, target_url: str) -> dict[str, int]:
 
 
 def main() -> None:
-    source_url = f"sqlite:///{LOCAL_DB.as_posix()}"
+    source_url = f"sqlite:///{local_db().as_posix()}"
     target_url = get_settings().direct_url
     if target_url.startswith("sqlite"):
         raise SystemExit(
