@@ -32,3 +32,27 @@ export const MILEAGE_PLAN = gql(`
     }
   }
 `)
+
+export const MILEAGE_HISTORY = gql(`
+  query MileageHistory($courseCodeId: Int!, $division: Int!) {
+    mileageHistory(courseCodeId: $courseCodeId, division: $division) {
+      semester
+      practiceDivision
+      professors
+      capacity
+      maxMileage
+      majorQuota
+      bids {
+        mileage
+        grade
+        isInMajor
+        requested
+        isGraduate
+        isFirst
+        isRegistered
+        creditCompletionRate
+        earnedBefPerAllowed
+      }
+    }
+  }
+`)

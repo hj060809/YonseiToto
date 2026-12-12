@@ -15,7 +15,7 @@ import { errorMessage } from '@/libs/graphqlError'
 const NEXT_YEAR = new Date().getFullYear() + 1
 const ADMISSION_YEARS = Array.from({ length: NEXT_YEAR - 2015 + 1 }, (_, i) => NEXT_YEAR - i)
 // 마일리지 총량 입력: 숫자 1~3자리
-const BUDGET_TEXT = /^\d{1,3}$/
+export const BUDGET_TEXT = /^\d{1,3}$/
 
 export function SignupForm({ next }: { next: string }) {
   const [localPart, setLocalPart] = useState('')
@@ -201,7 +201,7 @@ export function SignupForm({ next }: { next: string }) {
   )
 }
 
-function AdmissionYearSelect({
+export function AdmissionYearSelect({
   value,
   onChange,
 }: {
@@ -235,7 +235,7 @@ function AdmissionYearSelect({
   )
 }
 
-function BudgetLine({
+export function BudgetLine({
   waiting,
   loading,
   failed,

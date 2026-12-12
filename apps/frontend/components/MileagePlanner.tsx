@@ -8,7 +8,7 @@ import type { MileagePlanQuery } from '@/__generated__/graphql'
 import { draftLabel, SourceBadge, slotText, WeekGrid } from '@/components/timetable/shared'
 import { ME } from '@/graphql/client/auth/queries'
 import { SAVE_MILEAGE } from '@/graphql/client/mileage/mutations'
-import { MILEAGE_PLAN } from '@/graphql/client/mileage/queries'
+import { MILEAGE_HISTORY, MILEAGE_PLAN } from '@/graphql/client/mileage/queries'
 import { TIMETABLE_DRAFTS } from '@/graphql/client/timetable/queries'
 import { errorMessage } from '@/libs/graphqlError'
 import { editHref, LOGIN_HREF, MILEAGE_HREF, mileageHref, RESULTS_HREF } from '@/libs/routes'
@@ -25,7 +25,7 @@ const pct = (p: number) => `${Math.round(p * 100)}%`
 const manual = (c: Course) => c.record !== 'predicted'
 const RECORD_TEXT: Record<string, string> = {
   no_record: '공식 마일리지 신청 기록을 찾지 못했어요!',
-  new: '새로 개설된 과목이에요!',
+  new: '새로 개설된 분반이에요!',
 }
 
 /** 6단계: 확정한 시간표(id)의 과목에 마일리지를 나눈다. 추천에서 시작해 직접 고칠 수 있다.
@@ -244,6 +244,16 @@ function Planner({ timetableId, plan }: { timetableId: number; plan: Plan }) {
             rowHeight="2.6rem"
             selected={current?.courseCodeId}
             onSelect={(c) => setSelected(keyOf(c))}
+            renderOnline={(c) => {
+              const m = bid(c)
+              return (
+                <span className="flex items-baseline gap-2">
+                  <span>{c.title}</span>
+                  <span className="font-normal tabular-nums opacity-80">{m}점</span>
+                  <span className="font-bold tabular-nums">{m > 0 && !manual(c) ? pct(chance(c, m)) : '–'}</span>
+                </span>
+              )
+            }}
             render={(c, length) => {
               const m = bid(c)
               return (
@@ -332,7 +342,7 @@ function Editor({
         </p>
       ) : (
         course.basedOn &&
-        course.basedOn !== semester && <BasedOn basedOn={course.basedOn} semester={semester} />
+        course.basedOn !== semester && <BasedOn basedOn={course.basedOn} />
       )}
 
       <div className="flex items-center justify-between gap-3">
@@ -389,14 +399,156 @@ function Editor({
             곡선을 누르면 그 점수로 바뀌어요. 점선은 추천 점수{rec > 0 ? ` (${rec}점, ${pct(chance(course, rec))})` : ''},
             이 과목엔 최대 {course.cap}점까지 걸 수 있어요.
           </p>
+          <History course={course} />
         </>
       )}
     </section>
   )
 }
 
+/** "마일리지 기록 보기" 버튼. 누르면 이 분반의 지난 학기 공식 마일리지 신청 기록을 다이얼로그로 보여 준다 */
+function History({ course }: { course: Course }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="h-9 rounded-full border border-[#d9dfe8] text-[13px] font-semibold text-ink hover:border-navy hover:text-navy"
+      >
+        마일리지 기록 보기
+      </button>
+      {open && <HistoryDialog course={course} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+const ratio = (x: number) => String(Number(x.toFixed(4)))
+const yes = (v: boolean) => (v ? 'O' : '–')
+
+function HistoryDialog({ course, onClose }: { course: Course; onClose: () => void }) {
+  const { data, loading, error } = useQuery(MILEAGE_HISTORY, {
+    variables: { courseCodeId: course.courseCodeId, division: course.division },
+  })
+  const rows = data?.mileageHistory
+  const [index, setIndex] = useState(0)
+  const r = rows?.[index]
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = overflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-6"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${course.title} 마일리지 기록`}
+        className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-[16px] bg-white shadow-xl"
+      >
+        <div className="flex items-start gap-3 border-b border-line px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-[17px] font-bold text-ink">{course.title} 마일리지 기록</p>
+            <p className="mt-0.5 text-[12px] text-muted">
+              {course.division}분반 · 공식 마일리지 신청 결과 (같은 분반 번호라도 학기마다 교수가 다를 수 있어요)
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="닫기"
+            onClick={onClose}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-[20px] text-muted hover:bg-[#f1f4f8] hover:text-ink"
+          >
+            ×
+          </button>
+        </div>
+
+        {error ? (
+          <p className="px-5 py-6 text-[13px] text-[#c2410c]">{errorMessage(error)}</p>
+        ) : loading || !rows ? (
+          <p className="px-5 py-6 text-[13px] text-muted">불러오는 중이에요.</p>
+        ) : !r ? (
+          <p className="px-5 py-6 text-[13px] text-muted">이 분반의 공식 마일리지 기록이 없어요.</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-1.5 px-5 pt-3">
+              {rows.map((x, i) => (
+                <button
+                  key={`${x.semester}-${x.practiceDivision}`}
+                  type="button"
+                  aria-pressed={i === index}
+                  onClick={() => setIndex(i)}
+                  className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${
+                    i === index ? 'bg-navy text-white' : 'bg-[#eef1f5] text-ink hover:bg-[#e2e8f0]'
+                  }`}
+                >
+                  {x.semester}
+                  {x.practiceDivision > 0 && ` 실습 ${x.practiceDivision}`}
+                </button>
+              ))}
+            </div>
+            <p className="px-5 pt-3 text-[13px] text-ink">
+              {r.professors.length > 0 ? r.professors.join(', ') : '교수 정보 없음'} · 정원 {r.capacity}명
+              {r.majorQuota != null && ` (전공자 ${r.majorQuota}명)`} · 상한 {r.maxMileage}점 · 신청 {r.bids.length}명
+            </p>
+            <div className="mt-2 min-h-0 flex-1 overflow-auto px-5 pb-4">
+              <table className="w-full min-w-[640px] text-[12px] tabular-nums">
+                <thead className="sticky top-0 bg-white">
+                  <tr className="border-b border-line text-muted">
+                    <th className="py-1.5 text-right font-normal">순서</th>
+                    <th className="py-1.5 text-right font-normal">마일리지</th>
+                    <th className="py-1.5 text-center font-normal">합격</th>
+                    <th className="py-1.5 text-right font-normal">학년</th>
+                    <th className="py-1.5 text-center font-normal">전공자</th>
+                    <th className="py-1.5 text-right font-normal">신청 과목 수</th>
+                    <th className="py-1.5 text-center font-normal">졸업·수료 신청</th>
+                    <th className="py-1.5 text-center font-normal">초수강</th>
+                    <th className="py-1.5 text-right font-normal">총 이수 비율</th>
+                    <th className="py-1.5 pr-1 text-right font-normal">직전 학기 이수 비율</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.bids.map((b, i) => (
+                    <tr
+                      key={i}
+                      className={`border-b border-[#eef1f5] ${b.isRegistered ? 'text-ink' : 'bg-[#fafbfc] text-[#a0a8b6]'}`}
+                    >
+                      <td className="py-1 text-right">{i + 1}</td>
+                      <td className="py-1 text-right font-semibold">{b.mileage}</td>
+                      <td className={`py-1 text-center font-semibold ${b.isRegistered ? 'text-[#0d6b1c]' : ''}`}>
+                        {b.isRegistered ? '합격' : '불합격'}
+                      </td>
+                      <td className="py-1 text-right">{b.grade}</td>
+                      <td className="py-1 text-center">{yes(b.isInMajor)}</td>
+                      <td className="py-1 text-right">{b.requested}</td>
+                      <td className="py-1 text-center">{yes(b.isGraduate)}</td>
+                      <td className="py-1 text-center">{yes(b.isFirst)}</td>
+                      <td className="py-1 text-right">{ratio(b.creditCompletionRate)}</td>
+                      <td className="py-1 pr-1 text-right">{ratio(b.earnedBefPerAllowed)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {r.bids.length === 0 && <p className="py-4 text-[13px] text-muted">이 학기에 신청한 사람이 없어요.</p>}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** "2026-1학기 기록으로 예측했어요!" 와 물음표를 누르면 나오는 설명 */
-function BasedOn({ basedOn, semester }: { basedOn: string; semester: string }) {
+function BasedOn({ basedOn }: { basedOn: string }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="text-[13px] text-ink">
@@ -416,8 +568,8 @@ function BasedOn({ basedOn, semester }: { basedOn: string; semester: string }) {
       </p>
       {open && (
         <p className="mt-1 rounded-[10px] bg-[#f5f7fa] px-3 py-2 text-[12px] leading-[1.6] text-muted">
-          연픽에는 {semester}학기 이 분반의 정원과 마일리지 상한이 아직 없어요. 그래서 이 분반의 공식 정원·상한이
-          있는 가장 최근 학기인 {basedOn}학기 정보로 합격 확률을 계산했어요.
+          연픽에는 아직 이번 학기 이 분반의 공식 정원 데이터가 없어요. 그래서 이 분반의 공식 정원·상한이 있는 가장
+          최근 학기인 {basedOn}학기 정보로 합격 확률을 계산했어요.
         </p>
       )}
     </div>

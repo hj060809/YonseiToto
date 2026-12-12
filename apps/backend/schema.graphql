@@ -87,6 +87,18 @@ type Me {
   profile: Profile
 }
 
+type MileageBid {
+  mileage: Int!
+  grade: Int!
+  isInMajor: Boolean!
+  requested: Int!
+  isGraduate: Boolean!
+  isFirst: Boolean!
+  isRegistered: Boolean!
+  creditCompletionRate: Float!
+  earnedBefPerAllowed: Float!
+}
+
 type MileageBudget {
   budget: Int
   reason: String!
@@ -127,6 +139,16 @@ type MileagePlan {
   standardUsed: [String!]!
 }
 
+type MileageRecord {
+  semester: String!
+  practiceDivision: Int!
+  professors: [String!]!
+  capacity: Int!
+  maxMileage: Int!
+  majorQuota: Int
+  bids: [MileageBid!]!
+}
+
 type Mutation {
   """연세 메일로 6자리 인증 코드를 보낸다. purpose: sign_up(가입), log_in(로그인)"""
   requestEmailCode(emailId: String!, purpose: String!): Boolean!
@@ -138,6 +160,9 @@ type Mutation {
   이메일로 로그인한다. 메일 인증 전에 만든 계정만 처음 한 번 code 가 필요하다 (없으면 EMAIL_NOT_VERIFIED 오류)
   """
   logIn(emailId: String!, code: String = null): Me!
+
+  """내 정보 (학과, 학번, 학년, 마일리지 총량, 이중전공, 부전공) 를 고친다. 이메일은 고칠 수 없다"""
+  updateProfile(input: ProfileInputType!): Me!
 
   """이번 학기 정보를 저장한다. 학년 말고는 비워도 된다"""
   saveSemesterStatus(input: SemesterStatusInput!): SemesterStatus!
@@ -195,6 +220,15 @@ type Profile {
   minors: [Department!]!
 }
 
+input ProfileInputType {
+  departmentId: String!
+  admissionYear: Int!
+  grade: Int!
+  mileageBudget: Int!
+  doubleMajorIds: [String!]! = []
+  minorIds: [String!]! = []
+}
+
 type Query {
   health: String!
 
@@ -227,6 +261,9 @@ type Query {
 
   """저장하지 않고 점검만 한 시간표 (id 0). 후보를 고른 뒤 편집 화면을 나가기 전까지 쓴다. 로그인해야 한다"""
   timetableDraftPreview(sections: [DraftSectionInput!]!, candidate: Int = null): TimetableDraft!
+
+  """한 분반의 지난 학기 공식 마일리지 결과. 최근 학기부터. 로그인해야 한다"""
+  mileageHistory(courseCodeId: Int!, division: Int!): [MileageRecord!]!
 
   """확정한 시간표의 마일리지 추천과 합격 확률 곡선 (bet SOTA). 로그인해야 한다"""
   mileagePlan(timetableId: Int!): MileagePlan!

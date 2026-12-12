@@ -15,6 +15,15 @@ export const SIGN_UP = gql(`
   }
 `)
 
+// 내 정보 (이메일 말고 가입할 때 적은 것) 를 고친다
+export const UPDATE_PROFILE = gql(`
+  mutation UpdateProfile($input: ProfileInputType!) {
+    updateProfile(input: $input) {
+      email
+    }
+  }
+`)
+
 export const LOG_IN = gql(`
   mutation LogIn($emailId: String!, $code: String) {
     logIn(emailId: $emailId, code: $code) {

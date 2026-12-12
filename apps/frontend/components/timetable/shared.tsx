@@ -135,6 +135,7 @@ const onlineText = (times: Slot[]) =>
  * 동영상 강의 칸은 시간표 칸에 그리지 않고, 시간표 아래 줄에 과목 이름으로 늘어놓는다.
  * onSelect 가 있으면 과목 덩어리를 누를 수 있다.
  * render 를 주면 칸 안에 과목 이름 대신 그것을 그린다 (length: 이어지는 교시 수).
+ * renderOnline 을 주면 동영상 줄의 과목을 조금 크게 그리고 과목 이름 대신 그것을 그린다.
  */
 export function WeekGrid<T extends GridCourse>({
   courses,
@@ -144,6 +145,7 @@ export function WeekGrid<T extends GridCourse>({
   onSelect,
   rowHeight = '1.9rem',
   render,
+  renderOnline,
 }: {
   courses: T[]
   color: Map<number, string>
@@ -152,6 +154,7 @@ export function WeekGrid<T extends GridCourse>({
   onSelect?: (course: T) => void
   rowHeight?: string
   render?: (course: T, length: number) => React.ReactNode
+  renderOnline?: (course: T) => React.ReactNode
 }) {
   const slots = fixedSlots([...courses.flatMap((c) => c.times), ...(preview?.times ?? [])])
   const days = slots.some((t) => t.day === 5) ? 6 : 5
@@ -266,7 +269,9 @@ export function WeekGrid<T extends GridCourse>({
           <span className="text-muted">동영상</span>
           {online.map((c) => {
             const dim = preview && c.courseCodeId === preview.courseCodeId
-            const cls = `rounded-[6px] border-l-4 px-2 py-0.5 font-semibold ${color.get(c.courseCodeId)} ${
+            const cls = `rounded-[6px] border-l-4 font-semibold ${
+              renderOnline ? 'px-2.5 py-1 text-[13px]' : 'px-2 py-0.5'
+            } ${color.get(c.courseCodeId)} ${
               dim ? 'opacity-30' : ''
             } ${selected === c.courseCodeId ? 'ring-2 ring-navy ring-offset-1' : ''}`
             const title = `${c.title} ${sectionCode(c)} · 동영상 ${onlineText(c.times)} (다른 수업과 겹쳐도 됨)\n${peopleText(c)}`
@@ -278,11 +283,11 @@ export function WeekGrid<T extends GridCourse>({
                 onClick={() => onSelect(c)}
                 className={`${cls} cursor-pointer hover:brightness-95`}
               >
-                {c.title}
+                {renderOnline ? renderOnline(c) : c.title}
               </button>
             ) : (
               <span key={c.courseCodeId} title={title} className={cls}>
-                {c.title}
+                {renderOnline ? renderOnline(c) : c.title}
               </span>
             )
           })}

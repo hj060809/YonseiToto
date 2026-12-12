@@ -26,6 +26,8 @@ export function parseId(value: string | string[] | undefined): number | null {
 }
 // 마이 페이지: 내 정보와 저장한 시간표
 export const MY_HREF = '/my'
+// 마이 페이지에서 내 정보 (가입할 때 적은 것) 고치기
+export const PROFILE_HREF = '/profile'
 // 로그인이나 가입을 마친 뒤 갈 곳 (주소에 ?next= 가 없을 때)
 export const AFTER_LOGIN_HREF = '/'
 

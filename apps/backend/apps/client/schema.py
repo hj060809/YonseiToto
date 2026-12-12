@@ -11,7 +11,14 @@ from strawberry.scalars import JSON
 from strawberry.types import Info
 
 from libs.auth import rate_limit
-from libs.auth.account import SignUp, log_in, request_code, sign_up
+from libs.auth.account import (
+    ProfileInput,
+    SignUp,
+    log_in,
+    request_code,
+    sign_up,
+    update_profile,
+)
 from libs.auth.semester import (
     StatusInput,
     ratio,
@@ -79,6 +86,16 @@ class ProfileType:
 class Me:
     email: str
     profile: ProfileType | None
+
+
+@strawberry.input
+class ProfileInputType:
+    department_id: str
+    admission_year: int
+    grade: int
+    mileage_budget: int
+    double_major_ids: list[str] = strawberry.field(default_factory=list)
+    minor_ids: list[str] = strawberry.field(default_factory=list)
 
 
 @strawberry.input
@@ -342,6 +359,38 @@ class MileageCourse:
     record: str
     # 예측에 쓴 개설 정보의 학기 (예: "2025-1"). 예측하지 않았으면 null
     based_on: str | None
+
+
+@strawberry.type
+class MileageBid:
+    mileage: int
+    grade: int
+    is_in_major: bool
+    # 그 학생이 신청한 과목 수
+    requested: int
+    is_graduate: bool
+    is_first: bool
+    # 합격 (수강 확정)
+    is_registered: bool
+    # 총 이수 학점 / 졸업 학점
+    credit_completion_rate: float
+    # 직전 학기 이수 학점 / 수강 가능 학점
+    earned_bef_per_allowed: float
+
+
+@strawberry.type
+class MileageRecord:
+    # 학기 (예: "2025-1")
+    semester: str
+    # 실습 분반 (없으면 0)
+    practice_division: int
+    professors: list[str]
+    capacity: int
+    max_mileage: int
+    # 전공자 정원
+    major_quota: int | None
+    # 신청 기록 전부. 마일리지 높은 순, 같으면 합격이 먼저
+    bids: list[MileageBid]
 
 
 @strawberry.type
@@ -676,6 +725,21 @@ class Query:
         return await _draft(info, user, row)
 
     @strawberry.field(
+        description="한 분반의 지난 학기 공식 마일리지 결과. 최근 학기부터. 로그인해야 한다"
+    )
+    async def mileage_history(
+        self, info: Info[Context, None], course_code_id: int, division: int
+    ) -> list[MileageRecord]:
+        await _require_user(info)
+        rows = await mileages.history(info.context.session, course_code_id, division)
+        return [
+            MileageRecord(
+                **{**vars(r), "bids": [MileageBid(**vars(b)) for b in r.bids]},
+            )
+            for r in rows
+        ]
+
+    @strawberry.field(
         description="확정한 시간표의 마일리지 추천과 합격 확률 곡선 (bet SOTA). 로그인해야 한다"
     )
     async def mileage_plan(self, info: Info[Context, None], timetable_id: int) -> MileagePlan:
@@ -783,6 +847,29 @@ class Mutation:
         db = info.context.session
         user = await log_in(db, email_id, code)
         await start_session(db, user.id, response)
+        await db.commit()
+        user = await current_user_by_id(info, user.id)
+        return await _me(info, user)
+
+    @strawberry.mutation(
+        description="내 정보 (학과, 학번, 학년, 마일리지 총량, 이중전공, 부전공) 를 고친다."
+        " 이메일은 고칠 수 없다"
+    )
+    async def update_profile(self, info: Info[Context, None], input: ProfileInputType) -> Me:
+        user = await _require_user(info)
+        db = info.context.session
+        await update_profile(
+            db,
+            user,
+            ProfileInput(
+                department_id=input.department_id,
+                admission_year=input.admission_year,
+                grade=input.grade,
+                mileage_budget=input.mileage_budget,
+                double_major_ids=list(input.double_major_ids),
+                minor_ids=list(input.minor_ids),
+            ),
+        )
         await db.commit()
         user = await current_user_by_id(info, user.id)
         return await _me(info, user)

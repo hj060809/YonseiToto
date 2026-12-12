@@ -7,6 +7,9 @@
                 처음 한 번 코드를 맞힌다
 중요한 정보가 없어서 정한 것이다: 남의 연세 아이디를 알면 그 계정으로 로그인할 수 있다.
 세션은 부르는 쪽이 시작한다.
+
+가입한 뒤에는 이메일 말고 내 정보 (학과, 학번, 학년, 마일리지 총량, 이중전공, 부전공) 를
+update_profile 로 고칠 수 있다.
 """
 
 import re
@@ -18,8 +21,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.auth import email_code
+from libs.auth.semester import semester_number, target_semester
 from libs.catalog.budget import find_budget
-from libs.db.models import Department, Profile, ProfileMajor, User
+from libs.db.models import Department, Profile, ProfileMajor, SemesterStatus, User
 from libs.exceptions import BusinessException
 
 DOMAIN = "yonsei.ac.kr"
@@ -31,14 +35,18 @@ BUDGET_RANGE = (1, 100)
 
 
 @dataclass
-class SignUp:
-    email_id: str
+class ProfileInput:
     department_id: str
     admission_year: int
     grade: int
     mileage_budget: int
     double_major_ids: list[str] = field(default_factory=list)
     minor_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SignUp(ProfileInput):
+    email_id: str = ""
 
 
 def normalize_email(email_id: str) -> str:
@@ -53,7 +61,7 @@ def normalize_email(email_id: str) -> str:
     return f"{local}@{DOMAIN}"
 
 
-async def _check_profile(db: AsyncSession, data: SignUp) -> bool:
+async def _check_profile(db: AsyncSession, data: ProfileInput) -> bool:
     """내 정보를 검사한다. 돌려주는 값: 마일리지 총량을 수강편람 기준과 다르게 적었는가."""
     this_year = datetime.now(UTC).year
     if not FIRST_ADMISSION_YEAR <= data.admission_year <= this_year + 1:
@@ -116,16 +124,7 @@ async def sign_up(db: AsyncSession, data: SignUp, code: str) -> User:
         grade=data.grade,
         mileage_budget=data.mileage_budget,
         mileage_budget_edited=edited,
-        majors=[
-            *(
-                ProfileMajor(department_id=d, kind="double", sort=i)
-                for i, d in enumerate(data.double_major_ids)
-            ),
-            *(
-                ProfileMajor(department_id=d, kind="minor", sort=i)
-                for i, d in enumerate(data.minor_ids)
-            ),
-        ],
+        majors=_majors(data),
     )
     db.add(user)
     try:
@@ -135,6 +134,42 @@ async def sign_up(db: AsyncSession, data: SignUp, code: str) -> User:
         await db.rollback()
         raise BusinessException("이미 가입한 이메일이에요. 로그인해 주세요.", "EMAIL_TAKEN") from e
     return user
+
+
+def _majors(data: ProfileInput) -> list[ProfileMajor]:
+    return [
+        *(
+            ProfileMajor(department_id=d, kind="double", sort=i)
+            for i, d in enumerate(data.double_major_ids)
+        ),
+        *(
+            ProfileMajor(department_id=d, kind="minor", sort=i)
+            for i, d in enumerate(data.minor_ids)
+        ),
+    ]
+
+
+async def update_profile(db: AsyncSession, user: User, data: ProfileInput) -> Profile:
+    """내 정보를 고친다. 이메일은 고칠 수 없다.
+    학년을 바꾸면 이번 학기 정보 (semester_statuses) 의 학년도 맞춘다 (save_status 와 반대 방향)."""
+    profile = user.profile
+    if profile is None:
+        raise BusinessException("내 정보가 없어요. 다시 가입해 주세요.", "NO_PROFILE")
+    edited = await _check_profile(db, data)
+    profile.department_id = data.department_id
+    profile.admission_year = data.admission_year
+    profile.grade = data.grade
+    profile.mileage_budget = data.mileage_budget
+    profile.mileage_budget_edited = edited
+    # 같은 학과를 지웠다 다시 넣으면 기본 키가 겹치므로, 먼저 지우고 flush 한 뒤 넣는다
+    profile.majors.clear()
+    await db.flush()
+    profile.majors.extend(_majors(data))
+    status = await db.get(SemesterStatus, (user.id, semester_number(*target_semester())))
+    if status is not None:
+        status.grade = data.grade
+    await db.flush()
+    return profile
 
 
 async def find_user(db: AsyncSession, email_id: str) -> User:

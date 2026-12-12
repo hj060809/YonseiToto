@@ -68,11 +68,19 @@ class CourseOption:
     is_my_major: bool
 
 
-async def reference_semester(db: AsyncSession) -> int | None:
-    """고를 목록으로 쓸 학기: 다음 학기와 같은 학기 중 가장 최근."""
+def reference_statement():
+    """고를 목록으로 쓸 학기를 찾는 select.
+
+    다음 학기와 같은 학기 (1학기 / 2학기) 중 DB 에서 가장 최근. 예: 다음 학기가 2027-1 이면 2026-1.
+    마일리지 예측 (libs/plan/mileage.py) 도 이 학기까지만 쓴다.
+    """
     _, term = target_semester()
     parity = 1 if term == 1 else 0  # 학기 번호 = 연도×2−1 (1학기, 홀수), 연도×2 (2학기, 짝수)
-    return await db.scalar(select(func.max(Course.semester)).where(Course.semester % 2 == parity))
+    return select(func.max(Course.semester)).where(Course.semester % 2 == parity)
+
+
+async def reference_semester(db: AsyncSession) -> int | None:
+    return await db.scalar(reference_statement())
 
 
 def current_semester_number() -> int:

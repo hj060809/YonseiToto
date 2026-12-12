@@ -16,8 +16,8 @@ import {
   LOGIN_HREF,
   MY_HREF,
   mileageHref,
+  PROFILE_HREF,
   RESULTS_HREF,
-  SEMESTER_HREF,
 } from '@/libs/routes'
 
 type Draft = TimetableDraftsQuery['timetableDrafts'][number]
@@ -57,10 +57,10 @@ export function MyPage() {
           </p>
         </div>
         <Link
-          href={SEMESTER_HREF}
+          href={PROFILE_HREF}
           className="inline-flex h-10 items-center rounded-full border border-[#d9dfe8] px-5 text-[14px] text-ink hover:border-navy"
         >
-          이번 학기 정보 고치기
+          프로필 고치기
         </Link>
       </section>
 

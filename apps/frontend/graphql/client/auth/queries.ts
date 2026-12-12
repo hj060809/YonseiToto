@@ -12,6 +12,12 @@ export const ME = gql(`
         admissionYear
         grade
         mileageBudget
+        doubleMajors {
+          id
+        }
+        minors {
+          id
+        }
       }
     }
   }
