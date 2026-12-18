@@ -75,7 +75,7 @@ class TimetableMutation:
     async def prepare_timetable(self, info: Info[Context, None]) -> TimetablePrep:
         user = await require_user(info)
         built = await engine_request.build(info.context.session, user)
-        result = engine_request.search(built)
+        result = await engine_request.search(built)
         by_key = {x.key: x for x in built.sections}
         candidates = [
             TimetableCandidate(

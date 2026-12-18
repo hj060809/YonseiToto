@@ -12,9 +12,11 @@
 과목 번호는 courses.id, 학과 번호는 offering_units.id 다 (engine 의 번호와 같다).
 """
 
+import asyncio
 import dataclasses
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import partial
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,9 +24,11 @@ from timetable import input as tt
 from timetable import search as engine_search
 
 from apps.client.catalog.graduation import find_graduation_credits
+from apps.client.mileage.service import admission_chances
 from apps.client.planning import courses as plan
 from apps.client.planning.priorities import DEFAULT_ALLOCATION, PRIORITIES
 from apps.client.semester.service import ratio
+from apps.client.timetable.fit import student_fit
 from apps.client.timetable.sections import Detail, load_sections
 from libs.database.models.account import User
 from libs.database.models.catalog import (
@@ -38,9 +42,6 @@ from libs.graphql import BusinessException
 
 # 듣고 싶은 과목의 중요도. 꼭 듣는 과목은 엔진이 (가장 큰 중요도 + 1) 로 준다
 WEIGHTS = {"wanted": 2.0, "optional": 1.0}
-# 학점을 채울 때 쓰는 교양 이수구분과 그 과목 수 한도
-FILL_AREAS = ("대교", "선교")
-FILL_AREA_LIMIT = 40
 
 
 @dataclass
@@ -56,8 +57,10 @@ class Built:
     resolved: "tt.ResolvedRequest | None" = None
     # 건물 번호 → 좌표 (위치 점수용)
     building_points: dict = field(default_factory=dict)
-    # 학점을 채울 때 넣어도 되는 분반 묶음들 (내 전공 → 교양 순서)
+    # 학점을 채울 때 넣어도 되는 분반 (필요도 순으로 고른 과목의 분반)
     fillers: list = field(default_factory=list)
+    # 필요도, 내 전공 분반, 커트라인
+    fit: "tt.StudentFit" = field(default_factory=lambda: tt.StudentFit())
     # 과목 번호 → 어디서 왔나: required, wanted, optional, area. 없으면 연픽이 채운 과목
     sources: dict[int, str] = field(default_factory=dict)
     # 요청을 만들 수는 있지만 시간표가 나오지 않을 이유 (학생에게 보여 줄 문장)
@@ -89,29 +92,6 @@ async def _area_candidates(
     if area in plan.MAJOR_AREAS:
         statement = statement.where(CourseOffering.offering_unit_id.in_(mine))
     return sorted((await db.scalars(statement)).all())
-
-
-async def _filler_courses(
-    db: AsyncSession, user: User, semester: int, grade: int
-) -> tuple[list[int], list[int]]:
-    """학점을 채울 후보 과목 (내 전공의 내 학년까지 과목, 대학교양·선택교양 일부). 앞이 먼저."""
-    major = [o.course_code_id for o in await plan.suggestions(db, user, grade)]
-    general = (
-        await db.scalars(
-            select(Course.course_code_id)
-            .distinct()
-            .join(CourseOffering, CourseOffering.course_id == Course.id)
-            .join(Classification, Classification.id == CourseOffering.classification_id)
-            .where(
-                Course.semester == semester,
-                Course.closed.is_(False),
-                Classification.name.in_(FILL_AREAS),
-            )
-            .order_by(Course.course_code_id)
-            .limit(FILL_AREA_LIMIT)
-        )
-    ).all()
-    return major, [c for c in general if c not in major]
 
 
 async def build(db: AsyncSession, user: User) -> Built:
@@ -205,12 +185,16 @@ async def build(db: AsyncSession, user: User) -> Built:
     loaded = await load_sections(db, semester)
     sections = loaded.sections
 
-    # 학점 채우기 후보: 고른 과목과 안 들을 과목은 뺀다 (제외 조건에 걸린 분반은 엔진이 뺀다)
-    chosen_ids = {ch.course_code_id for ch in choices}
-    fillers = []
-    for tier in await _filler_courses(db, user, semester, status.grade):
-        ids = set(tier) - chosen_ids
-        fillers.append([x.key for x in sections if x.course_code in ids])
+    # 학점 채우기 후보에서 고른 과목과 안 들을 과목은 뺀다 (제외 조건에 걸린 분반은 엔진이 뺀다)
+    fit, fillers = await student_fit(
+        db,
+        semester,
+        sections,
+        status.grade,
+        mine,
+        {ch.course_code_id for ch in choices},
+        loaded.campuses,
+    )
     sources = {ch.course_code_id: ch.level for ch in choices if ch.level != "excluded"}
     for g in groups:
         for ref in g.candidates:
@@ -243,21 +227,28 @@ async def build(db: AsyncSession, user: User) -> Built:
         resolved=resolved,
         building_points=loaded.building_points,
         fillers=fillers,
+        fit=fit,
         sources=sources,
     )
 
 
-def search(built: Built, top_k: int = 5) -> "engine_search.SearchResult":
-    """가공한 요청으로 시간표 후보를 찾는다. 요청에 문제가 있으면 빈 결과."""
+async def search(built: Built, top_k: int = 5) -> "engine_search.SearchResult":
+    """가공한 요청으로 시간표 후보를 찾는다. 요청에 문제가 있으면 빈 결과.
+
+    상위 후보의 합격 가능성은 bet 합격 확률로 다시 매긴다 (mileage.service.admission_chances).
+    """
     if built.resolved is None or built.problems or not built.has_times:
         return engine_search.SearchResult([], None)
-    return engine_search.search(
+    return await asyncio.to_thread(
+        engine_search.search,
         built.resolved,
         built.sections,
         budget=built.request.budget,
         building_points=built.building_points,
         fillers=built.fillers,
         fill_to=built.request.constraints.maxCredits,
+        fit=built.fit,
+        rescore=partial(admission_chances, built.request, built.sources),
         top_k=top_k,
     )
 

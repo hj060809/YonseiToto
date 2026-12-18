@@ -51,7 +51,7 @@ AREA_LABELS = {
     "일반": "일반선택",
     "교직": "교직",
 }
-MAX_CREDITS_LIMIT = 27
+MAX_CREDITS_LIMIT = 22  # 연세대 학기당 신청 상한 (18·19학점 + 평점 3.75 이상 3학점)
 DEFAULT_MAX_CREDITS = 18  # 엔진 요청의 maxCredits 기본값
 SEARCH_LIMIT = 30
 

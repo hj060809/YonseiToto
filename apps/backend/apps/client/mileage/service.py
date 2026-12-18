@@ -4,6 +4,7 @@
     plan       과목별 추천 마일리지, 합격 확률, 합격 확률 곡선 (1~36점)
     save       학생이 고친 마일리지를 그 시간표(semester_timetables.sections 의 "mileage")에 저장
     history    한 분반의 지난 학기 공식 마일리지 결과 (정원, 상한, 신청 기록 전부)
+    admission_chances  시간표 후보마다 bet 합격 확률 (시간표 엔진이 상위 후보를 다시 매길 때 쓴다)
 
 모델·과거 기록은 한 번만 불러 모든 요청이 같은 객체를 쓴다 (bet/SERVICE_INPUT.md).
 모델 계산은 잠금 하나로 차례로 처리한다.
@@ -21,9 +22,11 @@ import threading
 from dataclasses import dataclass
 
 import bet
+import numpy as np
 from bet.dataset import STANDARD_COMPLETION_RATE, STANDARD_EARNED_RATE, Choice, Student
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from timetable.input import AllocationStyle, TimetableRequest
 
 from apps.client.catalog.graduation import find_graduation_credits
 from apps.client.planning import courses as plan
@@ -49,6 +52,10 @@ WEIGHTS = {
     "optional": 1.0,
     "filler": 1.0,
 }
+# bet 은 신청 과목 수 6 초과를 6 과 같게 친다 (bet.dataset.Student.requested)
+REQUESTED_LIMIT = 6
+# 공식 기록이 없는 분반의 합격 가능성 (시간표 엔진이 커트라인을 모를 때와 같다)
+UNKNOWN_CHANCE = 0.5
 
 
 @dataclass
@@ -164,6 +171,62 @@ def _compute(student, keys: list[tuple[int, int]]):
     with _lock:
         curves, bids = loaded.model.plan(student, list(loaded.upcoming.values()), loaded.history)
     return curves, bids, caps
+
+
+def admission_chances(
+    request: TimetableRequest, sources: dict[int, str], candidates: list[list[tuple[int, int, int]]]
+) -> list[float]:
+    """시간표 후보마다 합격 확률의 평균. 동기 함수라 스레드에서 부른다.
+
+    후보마다 6단계처럼 마일리지를 나눠 걸고, 건 점수에서의 합격 확률을 본다 (0점이면 0).
+    공식 기록이 없는 분반은 UNKNOWN_CHANCE. 곡선은 분반마다 따로 나오고 학생 값 중 신청 과목 수만
+    후보마다 달라서, 신청 과목 수가 같은 후보끼리 모아 한 번에 예측한다.
+    """
+    if not request.budget:
+        return [UNKNOWN_CHANCE] * len(candidates)
+    loaded = _load()
+    majors, retakes = set(request.majorDepartments), set(request.retakeCourses)
+    balanced = request.preferences.allocation is AllocationStyle.BALANCED
+    known = [[k[:2] for k in keys if k[:2] in loaded.upcoming] for keys in candidates]
+
+    def choice(key: tuple[int, int]) -> Choice:
+        w = WEIGHTS.get(sources.get(key[0], "filler"), 1.0)
+        in_major = bool(set(loaded.upcoming[key].departures) & majors)
+        weight = math.sqrt(w) if balanced else w
+        return Choice(key[0], key[1], in_major, weight, key[0] not in retakes)
+
+    def student(choices: list[Choice], requested: int) -> Student:
+        return Student(
+            grade=request.grade,
+            budget=request.budget,
+            choices=choices,
+            requested=requested,
+            isGraduate=bool(request.isGraduate),
+            creditCompletionRate=request.creditCompletionRate or STANDARD_COMPLETION_RATE,
+            earnedBefPerAllowed=request.earnedBefPerAllowed or STANDARD_EARNED_RATE,
+        )
+
+    upcoming = list(loaded.upcoming.values())
+    curves = {}  # (신청 과목 수, (학정 번호, 분반)) → 곡선 (36,)
+    chances = []
+    with _lock:
+        for n in {min(len(k), REQUESTED_LIMIT) for k in known if k}:
+            keys = sorted({key for k in known if min(len(k), REQUESTED_LIMIT) == n for key in k})
+            choices = [choice(k) for k in keys]
+            predicted = loaded.model.curves(student(choices, n), upcoming, loaded.history)
+            curves.update({(n, k): c for k, c in zip(keys, predicted, strict=True)})
+        for keys, found in zip(candidates, known, strict=True):
+            if not found:
+                chances.append(UNKNOWN_CHANCE)
+                continue
+            n = min(len(found), REQUESTED_LIMIT)
+            rows = np.array([curves[(n, k)] for k in found])
+            weights = [choice(k).weight for k in found]
+            caps = [int(loaded.upcoming[k].maxMileage) for k in found]
+            bids = loaded.model.allocator.allocate(rows, weights, caps, request.budget)
+            won = sum(float(r[b - 1]) for r, b in zip(rows, bids, strict=True) if b > 0)
+            chances.append((won + UNKNOWN_CHANCE * (len(keys) - len(found))) / len(keys))
+    return chances
 
 
 async def _student_parts(db: AsyncSession, user: User):

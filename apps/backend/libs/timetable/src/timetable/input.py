@@ -26,6 +26,7 @@
 형식
     TimetableRequest            요청 전체 = 학생 정보 + 보장할 것(Constraints) + 선호하는 것(Preferences)
     Section                     이번 학기 개설 분반 하나 (시간표 탐색의 재료). 요청이 아니라 서비스가 채운다
+    StudentFit                  분반이 이 학생에게 어떤지 (필요도, 내 전공 분반, 지난 커트라인). 서비스가 채운다
     resolve(request, sections)  요청을 분반 단위로 가공한 ResolvedRequest 를 만든다
                                 - 제외 과목·교수·시간대 → 분반 블랙리스트 하나. 모든 묶음의 후보에서 뺀다
                                 - 필수 과목 → required 묶음 (그 과목 분반 중 정확히 1개)
@@ -243,6 +244,16 @@ class ResolvedRequest:
     def weight_of(self, section: tuple[int, int, int]) -> float:
         """시간표에 넣은 분반의 중요도. 여러 묶음에 들어 있으면 가장 큰 값. 어느 묶음에도 없으면 0."""
         return max((g.weight for g in (*self.required, *self.optional) if section in g.sections), default=0.0)
+
+
+@dataclass
+class StudentFit:
+    """분반이 이 학생에게 어떤지. 서비스가 DB 로 계산해 search 에 넘긴다. 키는 Section.key."""
+    need: dict[tuple[int, int, int], float] = field(default_factory=dict)  # 필요도 0~1 (need.py). 없으면 0
+    major: set[tuple[int, int, int]] = field(default_factory=set)          # 내 전공 분반 (전공·교양 구성)
+    # 내 집단(학년·전공 여부)의 지난 커트라인 = 떨어진 사람이 건 가장 큰 마일리지. 0 = 떨어진 사람 없음, 없으면 모름
+    cut: dict[tuple[int, int, int], int] = field(default_factory=dict)
+    major_share: tuple[float, float] = (0.0, 1.0)   # 내 전공 학점 비율의 범위 (need.major_share). 벗어나면 깎는다
 
 
 def _matches(ref: CourseRef, section: Section) -> bool:

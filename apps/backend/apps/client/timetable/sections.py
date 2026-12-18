@@ -48,6 +48,8 @@ class Loaded:
     building_names: dict[int, str] = field(default_factory=dict)
     # (학정 번호, 분반, 실습 분반) → 화면에 보여 줄 분반 정보
     details: dict[tuple[int, int, int], Detail] = field(default_factory=dict)
+    # 캠퍼스 이름 → Section.campus 번호
+    campuses: dict[str, int] = field(default_factory=dict)
 
 
 def _grid(
@@ -191,6 +193,7 @@ async def load_sections(db: AsyncSession, semester: int) -> Loaded:
         building_points={number[k]: v for k, v in points.items()},
         anchor_points=anchor_points,
         building_names={number[b.id]: b.name for b in buildings},
+        campuses=campus_number,
         details={
             (r.course_code_id, r.division, r.practice_division): Detail(
                 r.code, r.practice_division, names.get(r.id, []), rooms.get(r.id, [])

@@ -32,7 +32,9 @@ const MAX_AREA_COUNT = 6
 // 영역 과목의 학점을 아직 모르니 한 과목을 3학점으로 어림한다
 const AREA_COURSE_CREDITS = 3
 const AREAS_SHOWN = 6
-const CREDIT_CHOICES = Array.from({ length: 27 - 9 + 1 }, (_, i) => 27 - i)
+// 연세대 학기당 신청 상한은 계열에 따라 18·19학점, 직전 학기 평점 3.75 이상이면 3학점 더 (최대 22)
+const MIN_CREDITS = 9
+const MAX_CREDITS = 22
 const SUGGESTIONS_SHOWN = 8
 
 export function CoursePlanForm() {
@@ -70,7 +72,7 @@ function Fields({ info }: { info: Plan }) {
   const [areaPicks, setAreaPicks] = useState<AreaPick[]>(() =>
     info.selectedAreas.map((a) => ({ area: a.area, count: a.count })),
   )
-  const [maxCredits, setMaxCredits] = useState(info.maxCredits)
+  const [maxCredits, setMaxCredits] = useState(Math.min(info.maxCredits, MAX_CREDITS))
   const [serverError, setServerError] = useState<string | null>(null)
   const [save, { loading }] = useMutation(SAVE_COURSE_PLAN, { refetchQueries: ['CoursePlan'] })
 
@@ -665,9 +667,12 @@ function MaxCredits({
       }`}
     >
       <div>
-        <label htmlFor={id} className="block text-[15px] font-semibold text-ink">
+        <p id={id} className="text-[15px] font-semibold text-ink">
           이번 학기 최대 학점
-        </label>
+        </p>
+        <p className="mt-1 text-[13px] text-muted">
+          보통 18·19학점, 직전 학기 평점 3.75 이상이면 3학점 더 (1학년 제외)
+        </p>
         <p className={`mt-1 text-[13px] ${over ? 'font-semibold text-[#c2410c]' : 'text-muted'}`}>
           {over
             ? `꼭 듣는 과목만 ${required}학점이에요. 최대 학점을 늘리거나 '듣고 싶어요'로 바꿔 주세요.`
@@ -678,18 +683,33 @@ function MaxCredits({
               : `꼭 듣는 과목 ${required}학점. 남은 ${value - required}학점은 다른 과목으로 채워요.`}
         </p>
       </div>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="h-11 w-full shrink-0 rounded-[10px] border border-[#d9dfe8] bg-white px-3 text-[15px] text-ink tabular-nums outline-none focus:border-navy sm:w-[120px]"
+      <div
+        role="group"
+        aria-labelledby={id}
+        className="flex h-11 shrink-0 items-center justify-between rounded-[10px] border border-[#d9dfe8] bg-white px-1 sm:w-[160px]"
       >
-        {CREDIT_CHOICES.map((c) => (
-          <option key={c} value={c}>
-            {c}학점
-          </option>
-        ))}
-      </select>
+        <button
+          type="button"
+          disabled={value <= MIN_CREDITS}
+          onClick={() => onChange(value - 1)}
+          aria-label="최대 학점 1학점 줄이기"
+          className="flex size-9 items-center justify-center rounded-[8px] text-[18px] text-navy hover:bg-[#e8eef7] disabled:opacity-40"
+        >
+          −
+        </button>
+        <span className="text-[15px] font-semibold text-ink tabular-nums" aria-live="polite">
+          {value}학점
+        </span>
+        <button
+          type="button"
+          disabled={value >= MAX_CREDITS}
+          onClick={() => onChange(value + 1)}
+          aria-label="최대 학점 1학점 늘리기"
+          className="flex size-9 items-center justify-center rounded-[8px] text-[18px] text-navy hover:bg-[#e8eef7] disabled:opacity-40"
+        >
+          +
+        </button>
+      </div>
     </div>
   )
 }
