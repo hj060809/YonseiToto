@@ -3,10 +3,8 @@ name = "backend"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
-  # bet: 저장한 모델(joblib)은 같은 numpy·scikit-learn 버전에서만 확실히 열리므로 고정한다
-  "numpy==2.4.3",
-  "scikit-learn==1.8.0",
-  "joblib>=1.5",
+  "bet",
+  "timetable",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.32",
   "strawberry-graphql[fastapi,cli]>=0.250",
@@ -18,13 +16,20 @@ dependencies = [
   "pydantic-settings>=2.6",
 ]
 
+[tool.uv.workspace]
+members = ["libs/bet", "libs/timetable"]
+
+[tool.uv.sources]
+bet = { workspace = true }
+timetable = { workspace = true }
+
 [dependency-groups]
 dev = ["ruff>=0.8", "pytest>=8"]
 
 [tool.ruff]
 line-length = 100
 # 자동 생성 파일과 엔진(따로 관리)은 검사하지 않는다
-extend-exclude = ["alembic/versions", "engine"]
+extend-exclude = ["alembic/versions", "libs/bet", "libs/timetable"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
@@ -37,4 +42,4 @@ known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
 # 데이터 표라 한 줄에 한 항목을 둔다
-"libs/catalog/load.py" = ["E501"]
+"libs/loader/catalog.py" = ["E501"]

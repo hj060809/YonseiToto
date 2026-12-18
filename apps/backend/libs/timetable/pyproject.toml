@@ -1,0 +1,10 @@
+[project]
+name = "timetable"
+version = "0.1.0"
+description = "시간표 엔진: 요청 가공과 시간표 후보 찾기"
+requires-python = ">=3.14"
+dependencies = ["numpy==2.4.3"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

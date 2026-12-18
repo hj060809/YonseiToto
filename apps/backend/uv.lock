@@ -2,6 +2,13 @@ version = 1
 revision = 5
 requires-python = ">=3.14"
 
+[manifest]
+members = [
+    "backend",
+    "bet",
+    "timetable",
+]
+
 [[package]]
 name = "aiosqlite"
 version = "0.22.1"
@@ -108,14 +115,13 @@ dependencies = [
     { name = "aiosqlite" },
     { name = "alembic" },
     { name = "asyncpg" },
+    { name = "bet" },
     { name = "fastapi" },
-    { name = "joblib" },
-    { name = "numpy" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
-    { name = "scikit-learn" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "strawberry-graphql", extra = ["cli", "fastapi"] },
+    { name = "timetable" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -130,14 +136,13 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.20" },
     { name = "alembic", specifier = ">=1.14" },
     { name = "asyncpg", specifier = ">=0.30" },
+    { name = "bet", editable = "libs/bet" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "joblib", specifier = ">=1.5" },
-    { name = "numpy", specifier = "==2.4.3" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic-settings", specifier = ">=2.6" },
-    { name = "scikit-learn", specifier = "==1.8.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
     { name = "strawberry-graphql", extras = ["fastapi", "cli"], specifier = ">=0.250" },
+    { name = "timetable", editable = "libs/timetable" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 
@@ -145,6 +150,25 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },
+]
+
+[[package]]
+name = "bet"
+version = "0.1.0"
+source = { editable = "libs/bet" }
+dependencies = [
+    { name = "joblib" },
+    { name = "numpy" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "joblib", specifier = ">=1.5" },
+    { name = "numpy", specifier = "==2.4.3" },
+    { name = "scikit-learn", specifier = "==1.8.0" },
+    { name = "scipy" },
 ]
 
 [[package]]
@@ -1048,6 +1072,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/56/97/b4748951a683e3695
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/1b/831f2de4840a25db1dd7b1afea433ccafe6bb10aca07e13264f2079462d0/threadpoolctl-3.8.0-py3-none-any.whl", hash = "sha256:f1b49c82704d50f13ffae019c727b0fa4f6791a58f48f06a09c45face1be66da", size = 32091, upload-time = "2026-11-05T11:08:49.773Z" },
 ]
+
+[[package]]
+name = "timetable"
+version = "0.1.0"
+source = { editable = "libs/timetable" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = "==2.4.3" }]
 
 [[package]]
 name = "typer"

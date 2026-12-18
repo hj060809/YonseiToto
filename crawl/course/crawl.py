@@ -27,7 +27,7 @@
 --list-only 는 이미 마일리지 기록이 있는 지난 학기(DB 의 2024-1 ~ 2026-1)에서
 교수, 수업 시간, 강의실처럼 빠진 값만 채우려고 쓴다. 이때 classes.csv 의 정원·상한 칸은 비어 있다.
 
-결과 (CSV 는 crawl/ 바로 아래, 원본은 crawl/course/raw/<연도>-<학기>/)
+결과 (CSV 는 crawl/csv/, 원본은 crawl/course/raw/<연도>-<학기>/)
     classes.csv        분반 한 줄. semester, code, division, practice_division, title, credits,
                        classification, area, offering_unit, offering_unit_code, professor,
                        target_grades, times, classrooms, capacity, max_mileage,
@@ -74,7 +74,7 @@ SYSINST = "H1"  # 학부(신촌)
 TARGETS = ["이과대학/수학전공", "인공지능융합대학/첨단컴퓨팅학부", "대학교양(2019학번~)/전체"]
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent
+OUT = HERE.parent / "csv"
 DAYS = "월화수목금토일"
 # 강의실 칸의 온라인 표기 중 괄호가 들어간 것. 실습 시간 괄호와 헷갈리지 않게 따로 본다
 ONLINE_PAREN = re.compile(r"동영상\(중복수강(?:불가|가능)\)")

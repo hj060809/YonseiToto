@@ -14,14 +14,14 @@
 - nginx 가 `<도메인>` 으로 온 요청 중 `/graphql` 은 백엔드로, 나머지는 프론트로 보낸다.
 - 두 컨테이너는 127.0.0.1 에만 열려 있어서 nginx 를 거쳐야만 들어올 수 있다.
 - 같은 서버의 다른 서비스(nginx 설정 `sites-enabled/pixelterritory`, 컨테이너 포트 3000)는 건드리지 않는다.
-- DB 는 Supabase 다. admin 컨테이너는 서버에 띄우지 않는다. admin 은 켤 때마다 운영 DB 에 마이그레이션과 카탈로그 적재를 돌리기 때문이다.
+- DB 는 Supabase 다. admin 컨테이너는 서버에 띄우지 않는다. admin 은 켤 때마다 운영 DB 에 마이그레이션을 돌리기 때문이다.
 
 ## git 에 없어서 따로 두는 것
 
 | 파일 | 서버 위치 | 넣는 방법 |
 |---|---|---|
 | 백엔드 설정 (`.env`) | `~/YonseiToto/apps/backend/.env` | 로컬에서 `scp` 한 뒤 아래 두 줄만 바꾼다 |
-| 마일리지 모델 (`.joblib`) | `~/YonseiToto/apps/backend/engine/bet/pretrained/` | 로컬에서 `scp` |
+| 마일리지 모델 (`.joblib`) | `~/YonseiToto/apps/backend/libs/bet/src/bet/pretrained/` | 로컬에서 `scp` |
 | 서버용 compose (`compose.prod.yml`) | `~/YonseiToto/compose.prod.yml` | 서버에서 직접 만든다 |
 | nginx 설정 | `/etc/nginx/sites-available/yonpick` | 서버에서 직접 만든다 |
 
@@ -57,7 +57,7 @@ FRONTEND_URL=https://<도메인>
 |---|---|
 | DB 표 구조 (alembic 마이그레이션 추가) | 코드 배포 **전에** 로컬에서 `pnpm db:migrate` 로 Supabase 에 적용한다 (로컬 `.env` 가 Supabase 를 가리킨다). 새 코드가 쓰는 표가 없으면 백엔드가 에러를 낸다. `pnpm db:push` 는 쓰지 않는다. |
 | `.env` 에 새 설정값 | 서버 `.env` 에도 직접 추가한다. |
-| 마일리지 모델 파일 | 새 `.joblib` 을 서버 `pretrained/` 로 `scp` 한다. 파일 이름이 바뀌면 `engine/bet/__init__.py` 의 `SOTA_PATH` 도 커밋에 넣는다. |
+| 마일리지 모델 파일 | 새 `.joblib` 을 서버 `pretrained/` 로 `scp` 한다. 파일 이름이 바뀌면 `libs/bet/src/bet/__init__.py` 의 `SOTA_PATH` 도 커밋에 넣는다. |
 | 도메인, API 주소 | `compose.prod.yml` 의 `NEXT_PUBLIC_GRAPHQL_ENDPOINT` 를 고친다. 프론트 빌드에 들어가는 값이라 `--build` 가 필요하다. |
 | `compose.prod.yml` | 서버에만 있는 파일이라 `git pull` 로 바뀌지 않는다. 서버에서 직접 고친다. |
 
@@ -109,8 +109,8 @@ docker image prune -f
 
    ```bash
    scp apps/backend/.env root-inst:~/YonseiToto/apps/backend/.env
-   scp "apps/backend/engine/bet/pretrained/Context(EmpBayes+ContextOrdinalGBM+Structural,_TieGBM)__ChanceConstrainedDP__4046-4051.joblib" \
-       root-inst:~/YonseiToto/apps/backend/engine/bet/pretrained/
+   scp "apps/backend/libs/bet/src/bet/pretrained/Context(EmpBayes+ContextOrdinalGBM+Structural,_TieGBM)__ChanceConstrainedDP__4046-4051.joblib" \
+       root-inst:~/YonseiToto/apps/backend/libs/bet/src/bet/pretrained/
    ```
 
    그 뒤 서버 `.env` 의 두 줄을 위처럼 바꾼다.

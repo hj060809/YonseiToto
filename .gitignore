@@ -14,7 +14,7 @@ __pycache__/
 .DS_Store
 next-env.d.ts
 
-# bet: 학습한 모델 파일 (bet 을 옮겨도 맞도록 위치 무관). 데이터 DB(crawl/data/yonpick.db)는 git 에 넣는다
+# bet: 학습한 모델 파일 (bet 을 옮겨도 맞도록 위치 무관). 로컬 DB(data/yonpick.db)는 git 에 넣는다
 **/bet/pretrained/*.joblib
 
 
@@ -23,6 +23,8 @@ crawl/**/raw/*.pdf
 crawl/**/raw/*.txt
 
 # DB 백업 (마이그레이션 전 사본)
-crawl/data/backup/
+data/backup/
+
+# crawl/course/collect.py 의 수집 큐
 crawl/course/collect_queue.txt
 crawl/course/collect.lock

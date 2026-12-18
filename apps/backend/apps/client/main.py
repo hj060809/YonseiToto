@@ -2,10 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from strawberry.fastapi import GraphQLRouter
 
+from apps.client.mileage import service as mileage
 from apps.client.schema import schema
 from libs.config import get_settings
 from libs.graphql import get_context
-from libs.plan import mileage
 
 app = FastAPI(title="client")
 settings = get_settings()

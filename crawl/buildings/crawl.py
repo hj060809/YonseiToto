@@ -8,7 +8,7 @@
 
     uv run crawl.py            # 신촌(sc), 국제(kj)
 
-결과 (CSV 는 crawl/ 바로 아래)
+결과 (CSV 는 crawl/csv/)
     raw/buildList_<캠퍼스>.json   받은 그대로
     buildings.csv                 id, name, campus, latitude, longitude
     anchors.csv                   campus, code, name, latitude, longitude  (정문·동문·서문·북문·남문)
@@ -30,8 +30,8 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).parent
-# 결과 CSV 는 crawl/ 바로 아래에 둔다
-OUT = HERE.parent
+# 결과 CSV 는 crawl/csv/ 에 둔다
+OUT = HERE.parent / "csv"
 BASE = "https://www.yonsei.ac.kr/campusMap/sc/buildList.do"
 CAMPUSES = {"sc": "신촌", "kj": "국제"}
 GATE = re.compile(r"^(정문|동문|서문|남문|북문)$")

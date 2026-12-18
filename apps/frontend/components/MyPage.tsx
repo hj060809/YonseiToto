@@ -23,7 +23,7 @@ import {
 
 type Draft = TimetableDraftsQuery['timetableDrafts'][number]
 
-// 한 학기에 만들 수 있는 시간표 수 (백엔드 libs/plan/draft.py 의 MAX_TIMETABLES)
+// 한 학기에 만들 수 있는 시간표 수 (apps/backend/apps/client/timetable/draft.py 의 MAX_TIMETABLES)
 const MAX_DRAFTS = 5
 
 /** 마이 페이지: 내 정보와 이번 학기에 저장한 시간표. 시간표마다 고치기, 마일리지 배분, 지우기. */

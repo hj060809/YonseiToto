@@ -11,7 +11,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from libs.config import get_settings
-from libs.db.models import AuthSession, Profile, User
+from libs.database.models.account import AuthSession, Profile, User
 
 COOKIE_NAME = "yonpick_session"
 

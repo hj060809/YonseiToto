@@ -1,4 +1,4 @@
-# 소속 정보와 학교 시설 (libs/db/models/catalog.py) -----------------------------------------------
+# 소속 정보와 학교 시설 (libs/database/models/catalog.py) -----------------------------------------------
 
 ## colleges: 단과대학
 	- id: Primary Key (예: engineering)
@@ -47,7 +47,7 @@
 	- latitude: 위도
 	- longitude: 경도
 
-# 과목과 마일리지 기록 (libs/db/models/mileage.py) -----------------------------------------------
+# 과목과 마일리지 기록 (과목: libs/database/models/catalog.py, 신청 기록: libs/database/models/mileage.py) -----------------------------------------------
 
 ## semesters: 학기
 	- semester: 학기 번호 (예: 4051)
@@ -127,7 +127,7 @@
 	- credit_completion_rate: 총 이수 비율
 	- earned_bef_per_allowed: 직전 학기 이수 비율
 
-# 계정과 학생 입력 (libs/db/models/account.py) -----------------------------------------------
+# 계정과 학생 입력 (libs/database/models/ 의 account, semester, planning, timetable) -----------------------------------------------
 
 ## users: 학생 계정
 	- id: Primary Key (uuid)

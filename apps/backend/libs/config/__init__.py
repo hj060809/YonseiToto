@@ -8,18 +8,18 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 def local_db() -> Path:
-    """로컬 SQLite 파일 (수집 데이터와 함께 crawl/data 에 둔다). 저장소 안에서 돌 때만 쓴다.
+    """로컬 SQLite 파일 (저장소 최상위 data/). 저장소 안에서 돌 때만 쓴다.
 
     DATABASE_URL, DIRECT_URL 을 Supabase 로 바꾸면 앱은 이 파일을 쓰지 않는다
-    (db.push 의 원본으로만 쓴다).
+    (push 의 원본으로만 쓴다).
     import 할 때 계산하지 않는다: Docker 이미지 안(/app)에는 저장소 위 폴더가 없어서
     계산하면 실패한다.
     """
-    return BACKEND_DIR.parents[1] / "crawl" / "data" / "yonpick.db"
+    return BACKEND_DIR.parents[1] / "data" / "yonpick.db"
 
 
 class Settings(BaseSettings):
-    # 어느 폴더에서 실행해도(engine 포함) apps/backend/.env 를 읽는다
+    # 어느 폴더에서 실행해도 apps/backend/.env 를 읽는다
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     # development 이면 localhost 의 모든 포트를 CORS 로 받고, 세션 쿠키에 Secure 를 붙이지 않는다

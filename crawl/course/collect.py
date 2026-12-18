@@ -8,7 +8,7 @@
     1. 분반 목록: 학부(신촌)의 모든 대학·개설학과 분반 목록을 raw/<학기>/<대학>_<개설학과>.json 에 받는다.
        받아 둔 개설학과는 다시 요청하지 않는다. 폐강 분반도 목록에 있는 그대로 받는다.
     2. 마일리지 결과: 목록에 있고, 원본(raw/<학기>/mileage/)이 없고,
-       DB(crawl/data/yonpick.db)에 정원이 없는 (NULL 이거나 DB 에 없는) 분반의 결과를 받는다.
+       DB(data/yonpick.db)에 정원이 없는 (NULL 이거나 DB 에 없는) 분반의 결과를 받는다.
        폐강 분반도 받는다 (폐강 분반에도 마일리지 결과가 있는 경우가 있다).
        레포에서 정원이 온 분반은 받지 않는다.
 요청 사이마다 crawl.DELAY (3~4초) 를 쉰다. 마일리지는 분반 하나에 요청 두 번이라 약 7~8초.
@@ -27,9 +27,9 @@
     한 바퀴 동안 하나도 못 받으면 큐를 그대로 두고 멈춘다.
     중간에 멈춰도 받은 것은 원본으로 남고, 다시 돌리면 남은 것만 받는다.
 
-CSV (crawl/*.csv) 는 개설학과 목록을 다 받은 뒤, 마일리지 200 분반마다, 학기가 끝날 때 다시 만든다 (crawl.rebuild).
+CSV (crawl/csv/) 는 개설학과 목록을 다 받은 뒤, 마일리지 200 분반마다, 학기가 끝날 때 다시 만든다 (crawl.rebuild).
 DB 에는 넣지 않는다. 다 받은 뒤 PC 에서 raw/<학기>/ 를 가져와 `uv run crawl.py --rebuild`,
-apps/backend 에서 `python -m libs.catalog.classes` 로 넣는다.
+apps/backend 에서 `python -m apps.cli load-classes` 로 넣는다.
 리눅스 서버에서는 먼저 `uv run --with playwright playwright install --with-deps chromium` 을 한 번 돌린다.
 """
 
@@ -48,7 +48,7 @@ import crawl
 HERE = Path(__file__).resolve().parent
 QUEUE = HERE / "collect_queue.txt"
 LOCK = HERE / "collect.lock"
-DB = HERE.parent / "data" / "yonpick.db"
+DB = HERE.parents[1] / "data" / "yonpick.db"
 SECONDS_PER_SECTION = 7.5  # 남은 시간 어림 (요청 두 번 + 쉬는 시간)
 FAILS_BEFORE_RESTART = 3  # 연달아 이만큼 실패하면 브라우저를 다시 연다
 RESTARTS = 5  # 다시 열기를 이만큼 넘게 해도 계속 실패하면 멈춘다

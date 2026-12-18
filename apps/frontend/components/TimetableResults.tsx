@@ -25,7 +25,7 @@ import {
   RESULTS_HREF,
 } from '@/libs/routes'
 
-// 한 학기에 만들 수 있는 시간표 수 (백엔드 libs/plan/draft.py 의 MAX_TIMETABLES)
+// 한 학기에 만들 수 있는 시간표 수 (apps/backend/apps/client/timetable/draft.py 의 MAX_TIMETABLES)
 const MAX_DRAFTS = 5
 
 /** 저장한 1~4단계로 시간표 후보를 만들어 크게 보여 준다. 고르면 새 시간표가 생긴다. */

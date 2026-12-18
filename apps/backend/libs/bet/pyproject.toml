@@ -1,0 +1,16 @@
+[project]
+name = "bet"
+version = "0.1.0"
+description = "마일리지 배분 엔진: 합격 확률 곡선과 과목별 마일리지"
+requires-python = ">=3.14"
+dependencies = [
+  # 저장한 모델(joblib)은 같은 numpy·scikit-learn 버전에서만 확실히 열리므로 고정한다
+  "numpy==2.4.3",
+  "scikit-learn==1.8.0",
+  "scipy",
+  "joblib>=1.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

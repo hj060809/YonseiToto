@@ -15,9 +15,10 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from libs.auth import mail, mail_templates
-from libs.db.models import EmailCode
-from libs.exceptions import BusinessException
+from libs import mail
+from libs.database.models.account import EmailCode
+from libs.graphql import BusinessException
+from libs.mail import templates
 
 TTL = timedelta(minutes=10)
 RESEND_SECONDS = 60
@@ -60,9 +61,9 @@ async def request_code(db: AsyncSession, email: str, purpose: str) -> None:
     await mail.send(
         email,
         f"[연픽] {action} 인증 코드 {code}",
-        mail_templates.code_text(action, code, minutes),
-        mail_templates.code_html(action, code, minutes),
-        {mail_templates.LOGO_CID: mail_templates.LOGO},
+        templates.code_text(action, code, minutes),
+        templates.code_html(action, code, minutes),
+        {templates.LOGO_CID: templates.LOGO},
     )
     await db.flush()
 

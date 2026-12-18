@@ -13,7 +13,7 @@
 
     uv run crawl.py
 
-결과 (CSV 는 crawl/ 바로 아래, 원본은 crawl/academic_system/raw/)
+결과 (CSV 는 crawl/csv/, 원본은 crawl/academic_system/raw/)
     raw/                      받은 PDF 와 뽑은 글자 (다시 돌리면 받은 파일을 그대로 쓴다)
     departments.csv           college, department. 사람이 관리한다 (아래 참고). 없을 때만 홈페이지 목록으로 만든다
     graduation_rules.csv      college, department, admission_year_from, credits
@@ -53,8 +53,8 @@ import pdfplumber
 
 HERE = Path(__file__).parent
 RAW = HERE / "raw"
-# 결과 CSV 는 crawl/ 바로 아래에 둔다 (다른 수집 결과와 한곳에)
-OUT = HERE.parent
+# 결과 CSV 는 crawl/csv/ 에 둔다 (다른 수집 결과와 한곳에)
+OUT = HERE.parent / "csv"
 SITE = "https://www.yonsei.ac.kr"
 YORAM_BOARD = f"{SITE}/sc/274/subview.do"
 DEPARTMENTS_PAGE = f"{SITE}/sc/186/subview.do"
@@ -379,15 +379,14 @@ def budget_table(pdf_path: Path) -> list[list]:
 # ----------------------------------------------------------------
 
 
-def write(name: str, header: list[str], rows: list[list]) -> None:
-    with open(OUT / name, "w", newline="", encoding="utf-8-sig") as f:
+def write(path: Path, header: list[str], rows: list[list]) -> None:
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(header)
         w.writerows(rows)
 
 
-def read_rows(name: str) -> list[list[str]]:
-    path = OUT / name
+def read_rows(path: Path) -> list[list[str]]:
     if not path.exists():
         return []
     with open(path, encoding="utf-8-sig") as f:
@@ -397,10 +396,10 @@ def read_rows(name: str) -> list[list[str]]:
 def main() -> None:
     RAW.mkdir(exist_ok=True)
     homepage = departments()
-    department_rows = read_rows("departments.csv")
+    department_rows = read_rows(OUT / "departments.csv")
     if not department_rows:
         department_rows = homepage
-        write("departments.csv", ["college", "department"], department_rows)
+        write(OUT / "departments.csv", ["college", "department"], department_rows)
     mine = {tuple(r) for r in department_rows}
     only_homepage = [f"{c} {d}" for c, d in homepage if (c, d) not in mine]
 
@@ -411,19 +410,19 @@ def main() -> None:
     done, _review = graduation(pages, college_rows)
     rules = graduation_rules(department_rows, done)
     write(
-        "graduation_rules.csv",
+        OUT / "graduation_rules.csv",
         ["college", "department", "admission_year_from", "credits"],
         rules,
     )
 
-    before = read_rows("academic_system/raw/budget_table.csv")
+    before = read_rows(RAW / "budget_table.csv")
     budget = budget_table(download(HANDBOOK_URL, HANDBOOK_NAME))
-    write("academic_system/raw/budget_table.csv", ["budget", "text"], budget)
+    write(RAW / "budget_table.csv", ["budget", "text"], budget)
     changed = before and [list(map(str, r)) for r in budget] != before
     colleges_known = {r[0] for r in department_rows}
     unknown = sorted({r[0] for r in BUDGET} - colleges_known)
     write(
-        "budget_rules.csv",
+        OUT / "budget_rules.csv",
         ["college", "department", "admission_year_from", "grade_from", "budget"],
         [list(r) for r in BUDGET],
     )

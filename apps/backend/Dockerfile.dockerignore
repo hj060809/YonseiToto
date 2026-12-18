@@ -1,0 +1,5 @@
+# build context 는 저장소 최상위다 (docker-compose.yml). 그래서 경로를 최상위 기준으로 적는다
+**/.venv
+**/__pycache__
+**/.env
+data

@@ -1,8 +1,7 @@
 from alembic import context
 
-import libs.db.models  # noqa: F401
-from libs.db import Base
-from libs.db.session import make_sync_engine
+import libs.database.models  # noqa: F401
+from libs.database import Base, make_sync_engine
 
 target_metadata = Base.metadata
 

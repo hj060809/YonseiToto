@@ -89,18 +89,35 @@
 
 ```
 apps/
-  backend/                 FastAPI, Strawberry GraphQL, SQLAlchemy, Alembic
-    apps/client/           학생용 API (:4000/graphql)
-    apps/admin/            관리자 API (:4001/graphql), 시작 시 마이그레이션
-    libs/                  config, db, graphql, exceptions
-    libs/catalog/          단과대학, 학과, 마일리지 총량·졸업 학점 규칙, 건물, 분반의 교수·수업 시간 (crawl/ CSV 가 원본. load.py, classes.py 로 적재)
-    libs/db/models/        DB 표 (단과대학, 학과, 과거 신청 기록)
-    engine/                시간표, 마일리지 배분 엔진. 같은 DB 를 읽는다
+  backend/                 FastAPI, Strawberry GraphQL, SQLAlchemy, Alembic (uv workspace)
+    apps/                  실행하는 것. 프론트 요청을 받아 DB 를 읽고 쓰는 일만 한다. 서로 import 하지 않는다
+      client/              학생용 API (:4000/graphql). main.py, schema.py(도메인 Query·Mutation 합치기)
+        catalog/           단과대학, 학과, 마일리지 총량·졸업 학점
+        account/           가입, 로그인, 프로필 수정, 탈퇴
+        semester/          이번 학기 정보
+        planning/          2~4단계: 과목, 시간 조건, 우선순위
+        timetable/         시간표 후보와 저장한 시간표 (timetable 엔진 호출)
+        mileage/           마일리지 추천·기록 (bet 엔진 호출)
+                           도메인마다 types.py(GraphQL 타입), schema.py(API), 로직 파일
+      admin/               관리자 API (:4001/graphql). 컨테이너는 시작할 때 마이그레이션을 돌린다
+      cli/                 명령: load-catalog, load-classes, push, bet-train, bet-test
+    libs/                  apps 가 같이 쓰는 것. apps 를 import 하지 않는다
+      config/              설정 (.env)
+      database/            Base, 연결, 세션, models/(모든 표), push
+      graphql/             Context, 오류 형식
+      auth/                세션, 메일 인증 코드, 요청 횟수 제한
+      mail/                메일 보내기, 메일 본문
+      loader/              crawl/csv/ → DB 적재
+      bet_data/            DB → bet 엔진 입력 (과거 신청 기록)
+      bet/                 마일리지 배분 엔진. DB 를 모르는 독립 패키지 (README.md)
+      timetable/           시간표 엔진. DB 를 모르는 독립 패키지 (README.md)
     alembic/               마이그레이션
     schema.graphql         client 스키마 (프론트 codegen 입력)
   frontend/                Next.js, Apollo Client, GraphQL Codegen
     graphql/client/        쿼리·뮤테이션 정의
     __generated__/         codegen 결과 (git 제외)
+crawl/                     학교 공개 자료 수집 → crawl/csv/ (README.md)
+data/yonpick.db            로컬 DB (SQLite)
 ```
 
 ## 실행
@@ -122,7 +139,7 @@ pnpm gen              # 백엔드 스키마를 내보내고 프론트 타입을 
 pnpm lint:backend
 ```
 
-DB는 기본으로 `crawl/data/yonpick.db`(SQLite)를 쓴다.
+DB는 기본으로 `data/yonpick.db`(SQLite)를 쓴다.
 과거 신청 기록은 이 파일에만 있다. 지우지 않는다.
 Supabase로 옮길 때는 `apps/backend/.env`에 `DATABASE_URL`, `DIRECT_URL`을 적고 `pnpm db:migrate`, `pnpm db:push` 순서로 돌린다.
 표 구조를 바꾸면 `pnpm db:revision "바꾼 내용"`으로 마이그레이션을 만든다.

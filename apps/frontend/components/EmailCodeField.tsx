@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from 'react'
 import { DOMAIN } from '@/components/EmailField'
 import { REQUEST_EMAIL_CODE } from '@/graphql/client/auth/mutations'
 
-// 서버의 RESEND_SECONDS 와 같다 (libs/auth/email_code.py)
+// 서버의 RESEND_SECONDS 와 같다 (apps/backend/libs/auth/email_code.py)
 const RESEND_SECONDS = 60
 export const CODE_LENGTH = 6
 

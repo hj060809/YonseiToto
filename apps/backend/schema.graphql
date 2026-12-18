@@ -164,6 +164,14 @@ type Mutation {
   """내 정보 (학과, 학번, 학년, 마일리지 총량, 이중전공, 부전공) 를 고친다. 이메일은 고칠 수 없다"""
   updateProfile(input: ProfileInputType!): Me!
 
+  """
+  계정과 그 계정의 모든 기록을 지우고 로그아웃한다. email_id 는 확인용으로 다시 적은 이메일 아이디 (@yonsei.ac.kr 앞)
+  """
+  deleteAccount(emailId: String!): Boolean!
+
+  """로그아웃한다"""
+  logOut: Boolean!
+
   """이번 학기 정보를 저장한다. 학년 말고는 비워도 된다"""
   saveSemesterStatus(input: SemesterStatusInput!): SemesterStatus!
 
@@ -195,14 +203,6 @@ type Mutation {
 
   """6단계에서 고친 과목별 마일리지를 그 시간표에 저장한다"""
   saveMileage(timetableId: Int!, bids: [MileageInput!]!): Boolean!
-
-  """
-  계정과 그 계정의 모든 기록을 지우고 로그아웃한다. email_id 는 확인용으로 다시 적은 이메일 아이디 (@yonsei.ac.kr 앞)
-  """
-  deleteAccount(emailId: String!): Boolean!
-
-  """로그아웃한다"""
-  logOut: Boolean!
 }
 
 type PriorityPlan {
@@ -246,6 +246,9 @@ type Query {
   """로그인한 학생. 로그인하지 않았으면 null"""
   me: Me
 
+  """다음에 수강신청할 학기와 그 학기에 적은 정보. 로그인해야 한다"""
+  currentSemester: CurrentSemester!
+
   """2단계 화면에 필요한 값. 로그인해야 한다"""
   coursePlan: CoursePlan!
 
@@ -267,17 +270,14 @@ type Query {
   """저장하지 않고 점검만 한 시간표 (id 0). 후보를 고른 뒤 편집 화면을 나가기 전까지 쓴다. 로그인해야 한다"""
   timetableDraftPreview(sections: [DraftSectionInput!]!, candidate: Int = null): TimetableDraft!
 
+  """한 과목의 분반과 강의 시간. 로그인해야 한다"""
+  courseSections(courseCodeId: Int!): [TimetableCourse!]!
+
   """한 분반의 지난 학기 공식 마일리지 결과. 최근 학기부터. 로그인해야 한다"""
   mileageHistory(courseCodeId: Int!, division: Int!): [MileageRecord!]!
 
   """확정한 시간표의 마일리지 추천과 합격 확률 곡선 (bet SOTA). 로그인해야 한다"""
   mileagePlan(timetableId: Int!): MileagePlan!
-
-  """한 과목의 분반과 강의 시간. 로그인해야 한다"""
-  courseSections(courseCodeId: Int!): [TimetableCourse!]!
-
-  """다음에 수강신청할 학기와 그 학기에 적은 정보. 로그인해야 한다"""
-  currentSemester: CurrentSemester!
 }
 
 type ScorePart {

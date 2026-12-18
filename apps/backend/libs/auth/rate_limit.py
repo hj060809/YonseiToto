@@ -8,7 +8,7 @@ from collections import defaultdict, deque
 
 from starlette.requests import Request
 
-from libs.exceptions import BusinessException
+from libs.graphql import BusinessException
 
 _hits: dict[str, deque[float]] = defaultdict(deque)
 

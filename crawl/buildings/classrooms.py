@@ -7,10 +7,10 @@
 "대우관 301", "공A528" 같은 글자로 들어 있으므로, 그 글자를 건물 번호 + 호수로 나눈다.
 
     uv run crawl.py                      # 먼저 buildings.csv 를 만든다
-    uv run classrooms.py                 # crawl/class_times.csv 의 classroom 칸을 읽는다
+    uv run classrooms.py                 # crawl/csv/class_times.csv 의 classroom 칸을 읽는다
     uv run classrooms.py <강의실.txt>    # 또는 한 줄에 강의실 문자열 하나인 파일
 
-결과 (crawl/ 바로 아래)
+결과 (classrooms.csv 는 crawl/csv/, unmatched.csv 는 이 폴더)
     classrooms.csv   text, building_id, room, name  (강의실 문자열 하나에 한 줄. 같은 강의실이 여러 줄일 수 있다.
                      온라인 수업과 건물 위치를 모르는 곳은 building_id 가 빈 줄)
     unmatched.csv    건물을 찾지 못한 강의실 문자열 (스포츠 시설처럼 건물 위치를 모르는 것, T.B.A.)
@@ -37,8 +37,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-# buildings.csv 와 결과 CSV 는 crawl/ 바로 아래
-OUT = HERE.parent
+# buildings.csv, class_times.csv 와 결과 classrooms.csv 는 crawl/csv/
+OUT = HERE.parent / "csv"
 # 건물 이름 + 호수. 호수는 B105, 301, 528-1, 103A 같은 꼴
 # 시간표의 건물 줄임말 → buildings.csv 의 이름. 공A~공D 는 buildings.csv 이름의 괄호로 찾는다.
 # 상본(상경 본관)은 지금의 대우관 본관, 체는 체육관으로 본 것은 추정이다
@@ -163,14 +163,14 @@ def main(path: str | None) -> None:
         found[text] = [text, b["id"], room, f"{b['name']} {room}"]
 
     rows = [found[t] for t in sorted(found)]
-    write("classrooms.csv", ["text", "building_id", "room", "name"], rows)
-    write("unmatched.csv", ["text"], missing)
+    write(OUT / "classrooms.csv", ["text", "building_id", "room", "name"], rows)
+    write(HERE / "unmatched.csv", ["text"], missing)
     rooms = len({(r[1], r[2]) for r in rows})
     print(f"강의실 {rooms}개 (문자열 {len(rows)}개), 건물을 못 찾은 문자열 {len(missing)}개")
 
 
-def write(name: str, header: list[str], rows: list[list]) -> None:
-    with open(OUT / name, "w", newline="", encoding="utf-8-sig") as f:
+def write(path: Path, header: list[str], rows: list[list]) -> None:
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(header)
         w.writerows(rows)
