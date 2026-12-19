@@ -89,7 +89,7 @@ export function EmailCodeField({
       <p className="mt-1 text-[13px] leading-[1.6] text-muted">
         {emailId}
         {DOMAIN} 로 보낸 6자리 숫자를 적어 주세요. 10분 안에 입력해야 해요. 메일이 안 보이면 스팸함도 확인해
-        주세요.
+        주세요. 아이디가 틀려 메일이 되돌아오면 20초 안에 알려 드려요.
       </p>
       <div className="mt-2 flex items-center gap-2">
         <input
