@@ -1,0 +1,254 @@
+[
+ {
+  "file": "01_main.png",
+  "name": "main",
+  "height": 4355,
+  "at": {
+   "x": 185.5078125,
+   "y": 513.234375
+  },
+  "box": {
+   "x": 120,
+   "y": 487.234375,
+   "w": 131.015625,
+   "h": 52,
+   "r": "3.35544e+07px"
+  },
+  "hover": "01_main_hover.png"
+ },
+ {
+  "file": "02_semester.png",
+  "name": "semester",
+  "height": 1700,
+  "at": {
+   "x": 873.5,
+   "y": 474.375
+  },
+  "box": {
+   "x": 740,
+   "y": 448.375,
+   "w": 267,
+   "h": 52,
+   "r": "10px"
+  },
+  "hover": "02_semester_hover.png"
+ },
+ {
+  "file": "03_graduate.png",
+  "name": "graduate",
+  "height": 1700,
+  "at": {
+   "x": 312.359375,
+   "y": 620.375
+  },
+  "box": {
+   "x": 161,
+   "y": 595.375,
+   "w": 302.71875,
+   "h": 50,
+   "r": "10px 0px 0px 10px"
+  },
+  "hover": "03_graduate_hover.png"
+ },
+ {
+  "file": "04_earned0.png",
+  "name": "earned0",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "05_earned1.png",
+  "name": "earned1",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "06_earned2.png",
+  "name": "earned2",
+  "height": 1700,
+  "at": {
+   "x": 699.0234375,
+   "y": 620.375
+  },
+  "box": {
+   "x": 547.65625,
+   "y": 595.375,
+   "w": 302.734375,
+   "h": 50,
+   "r": "10px 0px 0px 10px"
+  },
+  "hover": "06_earned2_hover.png"
+ },
+ {
+  "file": "07_prev0.png",
+  "name": "prev0",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "08_prev1.png",
+  "name": "prev1",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "09_prev2.png",
+  "name": "prev2",
+  "height": 1700,
+  "at": {
+   "x": 1106.65625,
+   "y": 620.375
+  },
+  "box": {
+   "x": 933.328125,
+   "y": 594.375,
+   "w": 346.65625,
+   "h": 52,
+   "r": "10px"
+  },
+  "hover": "09_prev2_hover.png"
+ },
+ {
+  "file": "10_allowed.png",
+  "name": "allowed",
+  "height": 1700,
+  "at": {
+   "x": 213.828125,
+   "y": 841.875
+  },
+  "box": {
+   "x": 160,
+   "y": 815.875,
+   "w": 107.65625,
+   "h": 52,
+   "r": "3.35544e+07px"
+  },
+  "hover": "10_allowed_hover.png"
+ },
+ {
+  "file": "11_courses.png",
+  "name": "courses",
+  "height": 1700,
+  "at": {
+   "x": 427.296875,
+   "y": 591.984375
+  },
+  "box": {
+   "x": 197,
+   "y": 566.984375,
+   "w": 460.59375,
+   "h": 50,
+   "r": "0px"
+  },
+  "hover": "11_courses_hover.png"
+ },
+ {
+  "file": "12_search0.png",
+  "name": "search0",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "13_search1.png",
+  "name": "search1",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "14_search2.png",
+  "name": "search2",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "15_search3.png",
+  "name": "search3",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "16_search4.png",
+  "name": "search4",
+  "height": 1700,
+  "at": {
+   "x": 618.6171875,
+   "y": 660.234375
+  },
+  "box": {
+   "x": 587.640625,
+   "y": 642.234375,
+   "w": 61.953125,
+   "h": 36,
+   "r": "3.35544e+07px"
+  },
+  "hover": "16_search4_hover.png"
+ },
+ {
+  "file": "17_added1.png",
+  "name": "added1",
+  "height": 1700,
+  "at": {
+   "x": 381.6328125,
+   "y": 1002.484375
+  },
+  "box": {
+   "x": 314.453125,
+   "y": 982.484375,
+   "w": 134.359375,
+   "h": 40,
+   "r": "3.35544e+07px"
+  },
+  "hover": "17_added1_hover.png"
+ },
+ {
+  "file": "18_added2.png",
+  "name": "added2",
+  "height": 1700,
+  "at": {
+   "x": 448.1796875,
+   "y": 954.484375
+  },
+  "box": {
+   "x": 350.75,
+   "y": 934.484375,
+   "w": 194.859375,
+   "h": 40,
+   "r": "3.35544e+07px"
+  },
+  "hover": "18_added2_hover.png"
+ },
+ {
+  "file": "19_added3.png",
+  "name": "added3",
+  "height": 1700,
+  "at": {
+   "x": 803.5390625,
+   "y": 663.484375
+  },
+  "box": {
+   "x": 725.59375,
+   "y": 647.484375,
+   "w": 155.890625,
+   "h": 32,
+   "r": "3.35544e+07px"
+  },
+  "hover": "19_added3_hover.png"
+ },
+ {
+  "file": "20_must.png",
+  "name": "must",
+  "height": 1700,
+  "at": {
+   "x": 319.484375,
+   "y": 1282.984375
+  },
+  "box": {
+   "x": 265.65625,
+   "y": 1256.984375,
+   "w": 107.65625,
+   "h": 52,
+   "r": "3.35544e+07px"
+  },
+  "hover": "20_must_hover.png"
+ }
+]

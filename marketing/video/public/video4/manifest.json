@@ -1,0 +1,117 @@
+[
+ {
+  "file": "01_results.png",
+  "name": "results",
+  "height": 1700,
+  "at": {
+   "x": 1051.6875,
+   "y": 858
+  },
+  "box": {
+   "x": 854.375,
+   "y": 834,
+   "w": 394.625,
+   "h": 48,
+   "r": "3.35544e+07px"
+  },
+  "hover": "01_results_hover.png"
+ },
+ {
+  "file": "02_editor.png",
+  "name": "editor",
+  "height": 1700,
+  "at": {
+   "x": 555.640625,
+   "y": 885.6875
+  },
+  "box": {
+   "x": 420.046875,
+   "y": 859.6875,
+   "w": 271.1875,
+   "h": 52,
+   "r": "3.35544e+07px"
+  },
+  "hover": "02_editor_hover.png"
+ },
+ {
+  "file": "03_loading.png",
+  "name": "loading",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "04_mileage.png",
+  "name": "mileage",
+  "height": 1700,
+  "at": {
+   "x": 574.9921875,
+   "y": 538.171875
+  },
+  "box": {
+   "x": 504.59375,
+   "y": 517.375,
+   "w": 140.796875,
+   "h": 41.59375,
+   "r": "6px"
+  },
+  "hover": "04_mileage_hover.png"
+ },
+ {
+  "file": "05_selected.png",
+  "name": "selected",
+  "height": 1700,
+  "at": {
+   "x": 1087.6857142857143,
+   "y": 573.5
+  }
+ },
+ {
+  "file": "06_hover.png",
+  "name": "hover",
+  "height": 1700,
+  "at": {
+   "x": 1087.6857142857143,
+   "y": 573.5
+  }
+ },
+ {
+  "file": "07_lowered.png",
+  "name": "lowered",
+  "height": 1700,
+  "at": {
+   "x": 1122.6640625,
+   "y": 457.5
+  },
+  "box": {
+   "x": 1085.21875,
+   "y": 441.5,
+   "w": 74.890625,
+   "h": 32,
+   "r": "3.35544e+07px"
+  },
+  "hover": "07_lowered_hover.png"
+ },
+ {
+  "file": "08_restored.png",
+  "name": "restored",
+  "height": 1700,
+  "at": {
+   "x": 1216.5234375,
+   "y": 228.5
+  },
+  "box": {
+   "x": 1174.046875,
+   "y": 210.5,
+   "w": 84.953125,
+   "h": 36,
+   "r": "3.35544e+07px"
+  },
+  "hover": "08_restored_hover.png"
+ },
+ {
+  "file": "09_saved.png",
+  "name": "saved",
+  "height": 1700,
+  "at": null
+ }
+]

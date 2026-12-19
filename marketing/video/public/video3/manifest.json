@@ -1,0 +1,169 @@
+[
+ {
+  "file": "01_priorities.png",
+  "name": "priorities",
+  "height": 1700,
+  "at": {
+   "x": 349.046875,
+   "y": 875.1875
+  },
+  "box": {
+   "x": 265.65625,
+   "y": 849.1875,
+   "w": 166.78125,
+   "h": 52,
+   "r": "3.35544e+07px"
+  },
+  "hover": "01_priorities_hover.png"
+ },
+ {
+  "file": "02_loading.png",
+  "name": "loading",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "03_results1.png",
+  "name": "results1",
+  "height": 1700,
+  "at": {
+   "x": 308.6875,
+   "y": 288.5
+  },
+  "card": {
+   "x": 160,
+   "y": 327,
+   "w": 1120,
+   "h": 580
+  },
+  "box": {
+   "x": 261.34375,
+   "y": 270,
+   "w": 94.6875,
+   "h": 37,
+   "r": "3.35544e+07px"
+  },
+  "hover": "03_results1_hover.png"
+ },
+ {
+  "file": "04_results2.png",
+  "name": "results2",
+  "height": 1700,
+  "at": {
+   "x": 1051.6875,
+   "y": 858
+  },
+  "card": {
+   "x": 160,
+   "y": 327,
+   "w": 1120,
+   "h": 580
+  },
+  "box": {
+   "x": 854.375,
+   "y": 834,
+   "w": 394.625,
+   "h": 48,
+   "r": "3.35544e+07px"
+  },
+  "hover": "04_results2_hover.png"
+ },
+ {
+  "file": "05_editor.png",
+  "name": "editor",
+  "height": 1700,
+  "at": {
+   "x": 1227,
+   "y": 642
+  },
+  "box": {
+   "x": 1211,
+   "y": 626,
+   "w": 32,
+   "h": 32,
+   "r": "3.35544e+07px"
+  },
+  "hover": "05_editor_hover.png"
+ },
+ {
+  "file": "06_removed.png",
+  "name": "removed",
+  "height": 1700,
+  "at": {
+   "x": 1052.921875,
+   "y": 730.5
+  },
+  "box": {
+   "x": 854.84375,
+   "y": 708.5,
+   "w": 396.15625,
+   "h": 44,
+   "r": "3.35544e+07px"
+  },
+  "hover": "06_removed_hover.png"
+ },
+ {
+  "file": "07_adding.png",
+  "name": "adding",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "08_search1.png",
+  "name": "search1",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "09_search2.png",
+  "name": "search2",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "10_search3.png",
+  "name": "search3",
+  "height": 1700,
+  "at": null
+ },
+ {
+  "file": "11_search4.png",
+  "name": "search4",
+  "height": 1700,
+  "at": {
+   "x": 1048.921875,
+   "y": 511
+  },
+  "box": {
+   "x": 854.84375,
+   "y": 480.5,
+   "w": 388.15625,
+   "h": 61,
+   "r": "10px"
+  },
+  "hover": "11_search4_hover.png"
+ },
+ {
+  "file": "12_picked.png",
+  "name": "picked",
+  "height": 1700,
+  "at": {
+   "x": 1048.921875,
+   "y": 516.75
+  },
+  "box": {
+   "x": 854.84375,
+   "y": 489,
+   "w": 388.15625,
+   "h": 55.5,
+   "r": "10px"
+  },
+  "hover": "12_picked_hover.png"
+ },
+ {
+  "file": "13_added.png",
+  "name": "added",
+  "height": 1700,
+  "at": null
+ }
+]
