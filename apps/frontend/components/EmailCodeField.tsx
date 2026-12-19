@@ -86,11 +86,25 @@ export function EmailCodeField({
       <label htmlFor={inputId} className="text-[14px] font-semibold text-ink">
         인증 코드
       </label>
-      <p className="mt-1 text-[13px] leading-[1.6] text-muted">
-        {emailId}
-        {DOMAIN} 로 보낸 6자리 숫자를 적어 주세요. 10분 안에 입력해야 해요. 메일이 안 보이면 스팸함도 확인해
-        주세요. 아이디가 틀려 메일이 되돌아오면 20초 안에 알려 드려요.
+      <p className="mt-1 text-[14px] leading-[1.6] text-ink">
+        <span className="font-semibold text-navy">
+          {emailId}
+          {DOMAIN}
+        </span>{' '}
+        로 보낸 <span className="font-semibold">6자리 숫자</span>를 적어 주세요.
       </p>
+      <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[13px] leading-[1.6] text-muted marker:text-[#a0a8b6]">
+        <li>
+          <strong className="font-semibold text-ink">10분</strong> 안에 입력해야 해요.
+        </li>
+        <li>
+          메일이 안 보이면 <strong className="font-semibold text-ink">스팸함</strong>도 확인해 주세요.
+        </li>
+        <li>
+          아이디가 틀려 메일이 되돌아오면 <strong className="font-semibold text-ink">20초 안에</strong> 알려
+          드려요.
+        </li>
+      </ul>
       <div className="mt-2 flex items-center gap-2">
         <input
           id={inputId}
