@@ -6,6 +6,7 @@ from strawberry.types import Info
 from apps.client.account.service import (
     ProfileInput,
     SignUp,
+    code_bounced,
     delete_account,
     log_in,
     reload_user,
@@ -26,6 +27,15 @@ class AccountQuery:
         request, _ = http(info)
         user = await current_user(info.context.session, request)
         return await to_me(info, user) if user else None
+
+    @strawberry.field(
+        description="방금 보낸 인증 코드 메일이 '없는 주소' 로 되돌아왔는가."
+        " 보낸 뒤 최대 20초 기다렸다가 답한다"
+    )
+    async def email_code_bounced(self, info: Info[Context, None], email_id: str) -> bool:
+        request, _ = http(info)
+        rate_limit.check(request, "email_code_bounced", limit=10, window_seconds=600)
+        return await code_bounced(info.context.session, email_id)
 
 
 @strawberry.type

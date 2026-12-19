@@ -116,6 +116,11 @@ async def request_code(db: AsyncSession, email_id: str, purpose: str) -> None:
     await email_code.request_code(db, email, purpose)
 
 
+async def code_bounced(db: AsyncSession, email_id: str) -> bool:
+    """방금 보낸 인증 코드 메일이 '없는 주소' 로 되돌아왔는가 (이메일 오타 알림용)."""
+    return await email_code.bounced(db, normalize_email(email_id))
+
+
 async def sign_up(db: AsyncSession, data: SignUp, code: str) -> User:
     email = normalize_email(data.email_id)
     edited = await _check_profile(db, data)

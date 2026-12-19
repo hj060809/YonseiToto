@@ -1,9 +1,10 @@
 'use client'
 
-import { useMutation } from '@apollo/client/react'
-import { useEffect, useId, useState } from 'react'
+import { useApolloClient, useMutation } from '@apollo/client/react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { DOMAIN } from '@/components/EmailField'
 import { REQUEST_EMAIL_CODE } from '@/graphql/client/auth/mutations'
+import { EMAIL_CODE_BOUNCED } from '@/graphql/client/auth/queries'
 
 // 서버의 RESEND_SECONDS 와 같다 (apps/backend/libs/auth/email_code.py)
 const RESEND_SECONDS = 60
@@ -12,12 +13,16 @@ export const CODE_LENGTH = 6
 /**
  * 메일 인증 코드 보내기. sentTo 는 코드를 보낸 이메일 앞부분 (아직 안 보냈으면 null).
  * 이메일을 바꾸면 reset 으로 처음부터 다시 받게 한다.
+ * 보낸 메일이 '없는 주소' 로 되돌아오면 (아이디 오타) 보낸 적 없던 상태로 돌리고 onBounced 로 알린다.
  */
-export function useEmailCode(purpose: 'sign_up' | 'log_in') {
+export function useEmailCode(purpose: 'sign_up' | 'log_in', onBounced: (message: string) => void) {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [sentAt, setSentAt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const [requestCode, { loading }] = useMutation(REQUEST_EMAIL_CODE)
+  const client = useApolloClient()
+  // 반송 확인 답이 왔을 때 아직 그 이메일로 코드 입력 중인지 보려고
+  const current = useRef<string | null>(null)
 
   useEffect(() => {
     if (!sentTo) return
@@ -25,11 +30,29 @@ export function useEmailCode(purpose: 'sign_up' | 'log_in') {
     return () => window.clearInterval(timer)
   }, [sentTo])
 
+  const reset = () => {
+    current.current = null
+    setSentTo(null)
+  }
+
+  const checkBounce = (emailId: string) =>
+    client
+      .query({ query: EMAIL_CODE_BOUNCED, variables: { emailId }, fetchPolicy: 'no-cache' })
+      .then(({ data }) => {
+        if (!data?.emailCodeBounced || current.current !== emailId) return
+        reset()
+        onBounced(`${emailId}${DOMAIN} 은 없는 주소라 메일이 되돌아왔어요. 아이디를 다시 확인해 주세요.`)
+      })
+      // 확인하지 못하면 코드 입력은 그대로 둔다
+      .catch(() => {})
+
   const send = (emailId: string) =>
     requestCode({ variables: { emailId, purpose } }).then(() => {
+      current.current = emailId
       setSentTo(emailId)
       setSentAt(Date.now())
       setNow(Date.now())
+      checkBounce(emailId)
     })
 
   return {
@@ -37,7 +60,7 @@ export function useEmailCode(purpose: 'sign_up' | 'log_in') {
     sending: loading,
     cooldown: sentTo ? Math.max(0, RESEND_SECONDS - Math.floor((now - sentAt) / 1000)) : 0,
     send,
-    reset: () => setSentTo(null),
+    reset,
   }
 }
 

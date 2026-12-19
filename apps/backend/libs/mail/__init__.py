@@ -1,9 +1,16 @@
-"""메일 보내기 (SMTP). 설정은 .env 의 SMTP_* 값이다 (libs/config)."""
+"""메일 보내기 (SMTP). 설정은 .env 의 SMTP_* 값이다 (libs/config).
+
+send      메일을 보낸다
+bounced   보낸 메일이 '없는 주소' 로 되돌아왔는지 본다 (보낸 계정 받은편지함의 반송 메일)
+"""
 
 import asyncio
+import imaplib
 import logging
 import smtplib
 import ssl
+import time
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
 from libs.config import get_settings
@@ -62,3 +69,42 @@ async def send(
         raise BusinessException(
             "인증 메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", "MAIL_FAILED"
         ) from e
+
+
+# SMTP 서버마다 반송 메일을 읽을 IMAP 서버. 없는 곳은 반송을 확인하지 않는다
+IMAP_HOSTS = {"smtp.gmail.com": "imap.gmail.com"}
+POLL_SECONDS = 1.5
+
+
+def _find_bounce(to: str, since: datetime, until: datetime) -> bool:
+    """until 까지 받은편지함을 다시 보며, since 뒤에 온 to 앞 반송 메일이 있는지 찾는다.
+    메일 본문은 읽지 않고 검색 결과와 받은 시각만 본다."""
+    settings = get_settings()
+    with imaplib.IMAP4_SSL(IMAP_HOSTS[settings.smtp_host], 993, timeout=15) as imap:
+        imap.login(settings.smtp_user, settings.smtp_password)
+        # SINCE 는 날짜 단위라 하루 넉넉히 잡고, 받은 시각으로 다시 거른다
+        day = (since - timedelta(days=1)).strftime("%d-%b-%Y")
+        while True:
+            imap.select("INBOX", readonly=True)
+            _, found = imap.search(None, "SINCE", day, "FROM", '"mailer-daemon"', "TEXT", f'"{to}"')
+            for num in found[0].split():
+                _, meta = imap.fetch(num, "(INTERNALDATE)")
+                received = imaplib.Internaldate2tuple(meta[0])
+                if received and time.mktime(received) >= since.timestamp():
+                    return True
+            if datetime.now(UTC) >= until:
+                return False
+            time.sleep(POLL_SECONDS)
+
+
+async def bounced(to: str, since: datetime, until: datetime) -> bool:
+    """since 에 to 로 보낸 메일이 '없는 주소' 로 되돌아왔는가. until 까지 기다리며 본다.
+    확인할 수 없으면 (IMAP 없음, 접속 실패) 되돌아오지 않은 것으로 본다."""
+    settings = get_settings()
+    if settings.smtp_host not in IMAP_HOSTS:
+        return False
+    try:
+        return await asyncio.to_thread(_find_bounce, to, since, until)
+    except OSError, imaplib.IMAP4.error:
+        log.exception("반송 메일 확인 실패 to=%s", to)
+        return False

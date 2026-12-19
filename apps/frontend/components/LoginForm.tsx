@@ -13,7 +13,7 @@ export function LoginForm({ next }: { next: string }) {
   const [touched, setTouched] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
   const [code, setCode] = useState('')
-  const email = useEmailCode('log_in')
+  const email = useEmailCode('log_in', setServerError)
   const router = useRouter()
   const [logIn, { loading }] = useMutation(LOG_IN, {
     refetchQueries: ['Me'],

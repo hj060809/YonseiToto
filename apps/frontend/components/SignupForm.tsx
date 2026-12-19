@@ -27,7 +27,7 @@ export function SignupForm({ next }: { next: string }) {
   const [minors, setMinors] = useState<string[]>([])
   const [serverError, setServerError] = useState<string | null>(null)
   const [code, setCode] = useState('')
-  const email = useEmailCode('sign_up')
+  const email = useEmailCode('sign_up', setServerError)
   const router = useRouter()
   const [signUp, { loading: submitting }] = useMutation(SIGN_UP, {
     refetchQueries: ['Me'],

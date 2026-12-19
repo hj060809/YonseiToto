@@ -246,6 +246,9 @@ type Query {
   """로그인한 학생. 로그인하지 않았으면 null"""
   me: Me
 
+  """방금 보낸 인증 코드 메일이 '없는 주소' 로 되돌아왔는가. 보낸 뒤 최대 20초 기다렸다가 답한다"""
+  emailCodeBounced(emailId: String!): Boolean!
+
   """다음에 수강신청할 학기와 그 학기에 적은 정보. 로그인해야 한다"""
   currentSemester: CurrentSemester!
 
