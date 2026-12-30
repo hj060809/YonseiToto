@@ -50,6 +50,8 @@ class Profile(Base):
     admission_year: Mapped[int] = mapped_column(Integer)
     # 5 는 '5학년 이상'
     grade: Mapped[int] = mapped_column(Integer)
+    # 이번 학기 졸업·수료 신청. 모르면 None
+    is_graduate: Mapped[bool | None] = mapped_column(Boolean)
     mileage_budget: Mapped[int] = mapped_column(Integer)
     # 학생이 수강편람 기준과 다르게 고쳤는가
     mileage_budget_edited: Mapped[bool] = mapped_column(Boolean, default=False)

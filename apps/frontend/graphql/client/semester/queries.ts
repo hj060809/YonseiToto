@@ -7,13 +7,11 @@ export const CURRENT_SEMESTER = gql(`
       term
       graduationCredits
       graduationReason
-      profileGrade
       status {
-        grade
-        isGraduate
         earnedCredits
         prevEarnedCredits
         prevAllowedCredits
+        maxCredits
       }
     }
   }

@@ -147,11 +147,11 @@ async def build(db: AsyncSession, user: User) -> Built:
         return [tt.TimeSlot(s["day"], s["period"]) for s in slots if s["kind"] == kind]
 
     request = tt.TimetableRequest(
-        grade=status.grade,
+        grade=profile.grade,
         budget=profile.mileage_budget,
         majorDepartments=mine,
         retakeCourses=[c.course_code_id for c in choices if c.is_retake and c.level != "excluded"],
-        isGraduate=status.is_graduate,
+        isGraduate=profile.is_graduate,
         creditCompletionRate=ratio(status.earned_credits, graduation.credits),
         earnedBefPerAllowed=ratio(status.prev_earned_credits, status.prev_allowed_credits),
         constraints=tt.Constraints(
@@ -190,7 +190,7 @@ async def build(db: AsyncSession, user: User) -> Built:
         db,
         semester,
         sections,
-        status.grade,
+        profile.grade,
         mine,
         {ch.course_code_id for ch in choices},
         loaded.campuses,

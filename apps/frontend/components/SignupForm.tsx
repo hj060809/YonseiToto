@@ -7,6 +7,7 @@ import { DepartmentPicker } from '@/components/DepartmentPicker'
 import { CODE_LENGTH, EmailCodeField, useEmailCode } from '@/components/EmailCodeField'
 import { EmailField, isValidLocalPart } from '@/components/EmailField'
 import { GradeRadio } from '@/components/GradeRadio'
+import { GraduateRadio } from '@/components/GraduateRadio'
 import { SIGN_UP } from '@/graphql/client/auth/mutations'
 import { COLLEGES, MILEAGE_BUDGET } from '@/graphql/client/catalog/queries'
 import { errorMessage } from '@/libs/graphqlError'
@@ -23,6 +24,7 @@ export function SignupForm({ next }: { next: string }) {
   const [major, setMajor] = useState<string[]>([])
   const [admissionYear, setAdmissionYear] = useState<number | null>(null)
   const [grade, setGrade] = useState<number | null>(null)
+  const [isGraduate, setIsGraduate] = useState<boolean | null>(null)
   const [doubleMajors, setDoubleMajors] = useState<string[]>([])
   const [minors, setMinors] = useState<string[]>([])
   const [serverError, setServerError] = useState<string | null>(null)
@@ -86,6 +88,7 @@ export function SignupForm({ next }: { next: string }) {
               departmentId,
               admissionYear,
               grade,
+              isGraduate,
               mileageBudget: budgetValue,
               doubleMajorIds: doubleMajors,
               minorIds: minors,
@@ -133,6 +136,8 @@ export function SignupForm({ next }: { next: string }) {
           <AdmissionYearSelect value={admissionYear} onChange={setAdmissionYear} />
           <GradeRadio value={grade} onChange={setGrade} />
         </div>
+
+        <GraduateRadio value={isGraduate} onChange={setIsGraduate} />
 
         <BudgetLine
           waiting={!departmentId || !admissionYear || !grade}

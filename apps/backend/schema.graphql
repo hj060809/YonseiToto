@@ -172,11 +172,13 @@ type Mutation {
   """로그아웃한다"""
   logOut: Boolean!
 
-  """이번 학기 정보를 저장한다. 학년 말고는 비워도 된다"""
+  """이번 학기 정보를 저장한다. 모두 비워도 된다. 학년과 졸업·수료 신청은 내 정보(프로필)의 값을 쓴다"""
   saveSemesterStatus(input: SemesterStatusInput!): SemesterStatus!
 
-  """2단계에서 고른 과목, 영역, 최대 학점을 저장한다"""
-  saveCoursePlan(courses: [CourseChoiceInput!]!, maxCredits: Int!, areas: [AreaChoiceInput!] = null): Boolean!
+  """
+  2단계에서 고른 과목과 영역을 저장한다. 최대 학점은 1단계(saveSemesterStatus)에서 정한다. maxCredits 는 예전 화면용
+  """
+  saveCoursePlan(courses: [CourseChoiceInput!]!, maxCredits: Int = null, areas: [AreaChoiceInput!] = null): Boolean!
 
   """3단계에서 고른 시간 조건을 저장한다"""
   saveTimePlan(input: TimePlanInput!): Boolean!
@@ -219,6 +221,7 @@ type Profile {
   department: Department!
   admissionYear: Int!
   grade: Int!
+  isGraduate: Boolean
   mileageBudget: Int!
   mileageBudgetEdited: Boolean!
   doubleMajors: [Department!]!
@@ -232,6 +235,7 @@ input ProfileInputType {
   mileageBudget: Int!
   doubleMajorIds: [String!]! = []
   minorIds: [String!]! = []
+  isGraduate: Boolean = null
 }
 
 type Query {
@@ -300,16 +304,18 @@ type SemesterStatus {
   earnedCredits: Int
   prevEarnedCredits: Int
   prevAllowedCredits: Int
+  maxCredits: Int!
   creditCompletionRate: Float
   earnedBefPerAllowed: Float
 }
 
 input SemesterStatusInput {
-  grade: Int!
+  grade: Int = null
   isGraduate: Boolean = null
   earnedCredits: Int = null
   prevEarnedCredits: Int = null
   prevAllowedCredits: Int = null
+  maxCredits: Int = null
 }
 
 input SignUpInput {
@@ -320,6 +326,7 @@ input SignUpInput {
   mileageBudget: Int!
   doubleMajorIds: [String!]! = []
   minorIds: [String!]! = []
+  isGraduate: Boolean = null
 }
 
 type TimePlan {

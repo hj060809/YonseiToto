@@ -68,6 +68,7 @@ class AccountMutation:
                 mileage_budget=input.mileage_budget,
                 double_major_ids=list(input.double_major_ids),
                 minor_ids=list(input.minor_ids),
+                is_graduate=input.is_graduate,
             ),
             code,
         )
@@ -107,6 +108,7 @@ class AccountMutation:
                 mileage_budget=input.mileage_budget,
                 double_major_ids=list(input.double_major_ids),
                 minor_ids=list(input.minor_ids),
+                is_graduate=input.is_graduate,
             ),
         )
         await db.commit()

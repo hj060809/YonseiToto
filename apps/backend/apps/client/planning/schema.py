@@ -35,7 +35,7 @@ class PlanningQuery:
         year, term = target_semester()
         status = await db.get(SemesterStatus, (user.id, semester_number(year, term)))
         listed = await plan.reference_semester(db)
-        grade = status.grade if status else (user.profile.grade if user.profile else 1)
+        grade = user.profile.grade if user.profile else 1
         return CoursePlan(
             year=year,
             term=term,
@@ -106,12 +106,15 @@ class PlanningQuery:
 
 @strawberry.type
 class PlanningMutation:
-    @strawberry.mutation(description="2단계에서 고른 과목, 영역, 최대 학점을 저장한다")
+    @strawberry.mutation(
+        description="2단계에서 고른 과목과 영역을 저장한다."
+        " 최대 학점은 1단계(saveSemesterStatus)에서 정한다. maxCredits 는 예전 화면용"
+    )
     async def save_course_plan(
         self,
         info: Info[Context, None],
         courses: list[CourseChoiceInput],
-        max_credits: int,
+        max_credits: int | None = None,
         areas: list[AreaChoiceInput] | None = None,
     ) -> bool:
         user = await require_user(info)

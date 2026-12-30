@@ -16,8 +16,8 @@ export default function SemesterPage() {
           <StepProgress current={1} />
           <h1 className="mt-10 text-[32px] font-bold tracking-[-0.02em] text-ink">이번 학기 정보</h1>
           <p className="mt-3 max-w-[640px] text-[16px] leading-[1.7] text-muted">
-            같은 마일리지를 건 학생끼리는 학년, 졸업 신청, 이수 학점 비율로 순서를 가려요. 이 값으로
-            합격 가능성을 더 정확히 계산해요.
+            최대 학점만큼 시간표를 채워요. 같은 마일리지를 건 학생끼리는 이수 학점 비율로 순서를
+            가려서, 딴 학점을 적으면 합격 가능성을 더 정확히 계산해요.
           </p>
 
           <SemesterForm />

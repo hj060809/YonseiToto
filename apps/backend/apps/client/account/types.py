@@ -15,6 +15,8 @@ class ProfileType:
     department: DepartmentType
     admission_year: int
     grade: int
+    # 이번 학기 졸업·수료 신청. 모르면 null
+    is_graduate: bool | None
     mileage_budget: int
     mileage_budget_edited: bool
     double_majors: list[DepartmentType]
@@ -35,6 +37,7 @@ class ProfileInputType:
     mileage_budget: int
     double_major_ids: list[str] = strawberry.field(default_factory=list)
     minor_ids: list[str] = strawberry.field(default_factory=list)
+    is_graduate: bool | None = None
 
 
 @strawberry.input
@@ -47,6 +50,7 @@ class SignUpInput:
     mileage_budget: int
     double_major_ids: list[str] = strawberry.field(default_factory=list)
     minor_ids: list[str] = strawberry.field(default_factory=list)
+    is_graduate: bool | None = None
 
 
 async def to_me(info: Info[Context, None], user: User) -> Me:
@@ -75,6 +79,7 @@ async def to_me(info: Info[Context, None], user: User) -> Me:
             department=to_department(departments[profile.department_id], engine_ids),
             admission_year=profile.admission_year,
             grade=profile.grade,
+            is_graduate=profile.is_graduate,
             mileage_budget=profile.mileage_budget,
             mileage_budget_edited=profile.mileage_budget_edited,
             double_majors=pick("double"),

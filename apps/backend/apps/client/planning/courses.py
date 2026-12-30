@@ -11,7 +11,12 @@ from dataclasses import dataclass
 from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.client.semester.service import semester_number, target_semester
+from apps.client.semester.service import (
+    DEFAULT_MAX_CREDITS,
+    MAX_CREDITS_LIMIT,
+    semester_number,
+    target_semester,
+)
 from libs.database.models.account import User
 from libs.database.models.catalog import (
     Classification,
@@ -51,8 +56,6 @@ AREA_LABELS = {
     "일반": "일반선택",
     "교직": "교직",
 }
-MAX_CREDITS_LIMIT = 22  # 연세대 학기당 신청 상한 (18·19학점 + 평점 3.75 이상 3학점)
-DEFAULT_MAX_CREDITS = 18  # 엔진 요청의 maxCredits 기본값
 SEARCH_LIMIT = 30
 
 
@@ -309,15 +312,17 @@ async def save(
     user: User,
     choices: list[Choice],
     area_choices: list[AreaChoice],
-    max_credits: int,
+    max_credits: int | None = None,
 ) -> None:
-    """이번 학기의 선택을 통째로 바꾼다. 1단계(이번 학기 정보)를 저장한 뒤에만 된다."""
+    """이번 학기의 선택을 통째로 바꾼다. 1단계(이번 학기 정보)를 저장한 뒤에만 된다.
+    최대 학점은 1단계에서 정한다. max_credits 는 예전 화면이 보내는 값이라 오면 그대로 저장한다."""
     number = current_semester_number()
     status = await db.get(SemesterStatus, (user.id, number))
     if status is None:
         raise BusinessException("이번 학기 정보를 먼저 저장해 주세요.", "NO_SEMESTER_STATUS")
-    if not 1 <= max_credits <= MAX_CREDITS_LIMIT:
+    if max_credits is not None and not 1 <= max_credits <= MAX_CREDITS_LIMIT:
         raise BusinessException("최대 학점을 다시 골라 주세요.", "INVALID_CREDITS")
+    limit = max_credits or status.max_credits or DEFAULT_MAX_CREDITS
     excluded = [c for c in choices if c.level == "excluded"]
     if len(choices) - len(excluded) > MAX_COURSES:
         raise BusinessException(f"과목은 {MAX_COURSES}개까지 고를 수 있어요.", "TOO_MANY_COURSES")
@@ -339,9 +344,10 @@ async def save(
             raise BusinessException("목록에 없는 과목이 있어요.", "UNKNOWN_COURSE")
         if choice.level == "required":
             required_credits += found.credits
-    if required_credits > max_credits:
+    if required_credits > limit:
         raise BusinessException(
-            f"꼭 듣는 과목만 {required_credits}학점이에요. 최대 학점을 늘려 주세요.",
+            f"꼭 듣는 과목만 {required_credits}학점이에요."
+            " 이번 학기 정보에서 최대 학점을 늘려 주세요.",
             "REQUIRED_OVER_MAX",
         )
 
@@ -369,7 +375,8 @@ async def save(
         SemesterArea(user_id=user.id, semester=number, area=a.area, count=a.count, sort=i)
         for i, a in enumerate(area_choices)
     )
-    status.max_credits = max_credits
+    if max_credits is not None:
+        status.max_credits = max_credits
     await db.flush()
 
 

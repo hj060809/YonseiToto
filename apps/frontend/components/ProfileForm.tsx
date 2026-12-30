@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import type { MeQuery } from '@/__generated__/graphql'
 import { DepartmentPicker } from '@/components/DepartmentPicker'
 import { GradeRadio } from '@/components/GradeRadio'
+import { GraduateRadio } from '@/components/GraduateRadio'
 import { AdmissionYearSelect, BUDGET_TEXT, BudgetLine } from '@/components/SignupForm'
 import { UPDATE_PROFILE } from '@/graphql/client/auth/mutations'
 import { ME } from '@/graphql/client/auth/queries'
@@ -37,6 +38,7 @@ function Form({ email, profile }: { email: string; profile: Profile }) {
   const [major, setMajor] = useState<string[]>([profile.department.id])
   const [admissionYear, setAdmissionYear] = useState<number | null>(profile.admissionYear)
   const [grade, setGrade] = useState<number | null>(profile.grade)
+  const [isGraduate, setIsGraduate] = useState<boolean | null>(profile.isGraduate ?? null)
   const [doubleMajors, setDoubleMajors] = useState<string[]>(profile.doubleMajors.map((d) => d.id))
   const [minors, setMinors] = useState<string[]>(profile.minors.map((d) => d.id))
   const [serverError, setServerError] = useState<string | null>(null)
@@ -82,6 +84,7 @@ function Form({ email, profile }: { email: string; profile: Profile }) {
               departmentId,
               admissionYear,
               grade,
+              isGraduate,
               mileageBudget: budgetValue,
               doubleMajorIds: doubleMajors,
               minorIds: minors,
@@ -116,6 +119,8 @@ function Form({ email, profile }: { email: string; profile: Profile }) {
         <AdmissionYearSelect value={admissionYear} onChange={setAdmissionYear} />
         <GradeRadio value={grade} onChange={setGrade} />
       </div>
+
+      <GraduateRadio value={isGraduate} onChange={setIsGraduate} />
 
       <BudgetLine
         waiting={!departmentId || !admissionYear || !grade}

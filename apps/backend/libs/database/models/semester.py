@@ -3,7 +3,6 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -23,7 +22,6 @@ class SemesterStatus(Base):
 
     __tablename__ = "semester_statuses"
     __table_args__ = (
-        CheckConstraint("grade BETWEEN 1 AND 5", name="grade"),
         CheckConstraint("earned_credits BETWEEN 0 AND 300", name="earned_credits"),
         CheckConstraint("prev_earned_credits BETWEEN 0 AND 40", name="prev_earned_credits"),
         CheckConstraint("prev_allowed_credits BETWEEN 1 AND 40", name="prev_allowed_credits"),
@@ -33,9 +31,7 @@ class SemesterStatus(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     semester: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    grade: Mapped[int] = mapped_column(Integer)
-    # 이번 학기 졸업 또는 수료 신청을 하는가
-    is_graduate: Mapped[bool | None] = mapped_column(Boolean)
+    # 학년과 졸업·수료 신청은 내 정보(profiles)에 있다
     # 지금까지 딴 학점 (총이수학점)
     earned_credits: Mapped[int | None] = mapped_column(Integer)
     # 직전 학기에 딴 학점

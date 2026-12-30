@@ -37,7 +37,7 @@ class SemesterQuery:
         return CurrentSemester(
             year=year,
             term=term,
-            status=to_status(row, credits) if row else None,
+            status=to_status(row, credits, user.profile) if row else None,
             graduation_credits=credits,
             graduation_reason=reason,
             profile_grade=user.profile.grade if user.profile else None,
@@ -46,7 +46,10 @@ class SemesterQuery:
 
 @strawberry.type
 class SemesterMutation:
-    @strawberry.mutation(description="이번 학기 정보를 저장한다. 학년 말고는 비워도 된다")
+    @strawberry.mutation(
+        description="이번 학기 정보를 저장한다. 모두 비워도 된다."
+        " 학년과 졸업·수료 신청은 내 정보(프로필)의 값을 쓴다"
+    )
     async def save_semester_status(
         self, info: Info[Context, None], input: SemesterStatusInput
     ) -> SemesterStatusType:
@@ -56,14 +59,13 @@ class SemesterMutation:
             db,
             user,
             StatusInput(
-                grade=input.grade,
-                is_graduate=input.is_graduate,
                 earned_credits=input.earned_credits,
                 prev_earned_credits=input.prev_earned_credits,
                 prev_allowed_credits=input.prev_allowed_credits,
+                max_credits=input.max_credits,
             ),
         )
         credits, _ = await graduation_credits(info, user)
-        result = to_status(row, credits)
+        result = to_status(row, credits, user.profile)
         await db.commit()
         return result

@@ -288,11 +288,11 @@ async def plan_for(db: AsyncSession, user: User, timetable_id: int) -> Plan:
         standard_used.append("직전 학기 이수 비율")
     budget = user.profile.mileage_budget
     student = Student(
-        grade=status.grade,
+        grade=user.profile.grade,
         budget=budget,
         choices=choices,
         requested=len(choices),
-        isGraduate=bool(status.is_graduate),
+        isGraduate=bool(user.profile.is_graduate),
         creditCompletionRate=completion if completion is not None else STANDARD_COMPLETION_RATE,
         earnedBefPerAllowed=earned if earned is not None else STANDARD_EARNED_RATE,
     )

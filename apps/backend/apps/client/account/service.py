@@ -22,7 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from apps.client.catalog.budget import find_budget
-from apps.client.semester.service import semester_number, target_semester
 from libs.auth import email_code
 from libs.database.models.account import AuthSession, EmailCode, Profile, ProfileMajor, User
 from libs.database.models.catalog import Department
@@ -47,6 +46,8 @@ class ProfileInput:
     mileage_budget: int
     double_major_ids: list[str] = field(default_factory=list)
     minor_ids: list[str] = field(default_factory=list)
+    # 이번 학기 졸업·수료 신청. 모르면 None
+    is_graduate: bool | None = None
 
 
 @dataclass
@@ -132,6 +133,7 @@ async def sign_up(db: AsyncSession, data: SignUp, code: str) -> User:
         department_id=data.department_id,
         admission_year=data.admission_year,
         grade=data.grade,
+        is_graduate=data.is_graduate,
         mileage_budget=data.mileage_budget,
         mileage_budget_edited=edited,
         majors=_majors(data),
@@ -161,7 +163,7 @@ def _majors(data: ProfileInput) -> list[ProfileMajor]:
 
 async def update_profile(db: AsyncSession, user: User, data: ProfileInput) -> Profile:
     """내 정보를 고친다. 이메일은 고칠 수 없다.
-    학년을 바꾸면 이번 학기 정보 (semester_statuses) 의 학년도 맞춘다 (save_status 와 반대 방향)."""
+    학년과 졸업·수료 신청은 여기에만 있다 (시간표·마일리지 계산도 이 값을 읽는다)."""
     profile = user.profile
     if profile is None:
         raise BusinessException("내 정보가 없어요. 다시 가입해 주세요.", "NO_PROFILE")
@@ -169,15 +171,13 @@ async def update_profile(db: AsyncSession, user: User, data: ProfileInput) -> Pr
     profile.department_id = data.department_id
     profile.admission_year = data.admission_year
     profile.grade = data.grade
+    profile.is_graduate = data.is_graduate
     profile.mileage_budget = data.mileage_budget
     profile.mileage_budget_edited = edited
     # 같은 학과를 지웠다 다시 넣으면 기본 키가 겹치므로, 먼저 지우고 flush 한 뒤 넣는다
     profile.majors.clear()
     await db.flush()
     profile.majors.extend(_majors(data))
-    status = await db.get(SemesterStatus, (user.id, semester_number(*target_semester())))
-    if status is not None:
-        status.grade = data.grade
     await db.flush()
     return profile
 

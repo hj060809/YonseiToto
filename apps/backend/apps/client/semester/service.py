@@ -5,13 +5,14 @@ from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.client.catalog.budget import find_budget
 from libs.database.models.account import User
 from libs.database.models.semester import SemesterStatus
 from libs.graphql import BusinessException
 
 MAX_EARNED = 300
 MAX_SEMESTER_CREDITS = 40
+MAX_CREDITS_LIMIT = 22  # 연세대 학기당 신청 상한 (18·19학점 + 평점 3.75 이상 3학점)
+DEFAULT_MAX_CREDITS = 18  # 이번 학기 최대 학점을 정하지 않았을 때 (엔진 요청 maxCredits 기본값)
 
 
 def target_semester(today: date | None = None) -> tuple[int, int]:
@@ -34,16 +35,14 @@ def semester_number(year: int, term: int) -> int:
 
 @dataclass
 class StatusInput:
-    grade: int
-    is_graduate: bool | None
     earned_credits: int | None
     prev_earned_credits: int | None
     prev_allowed_credits: int | None
+    # 이번 학기 최대 학점. None 이면 저장한 값을 그대로 둔다
+    max_credits: int | None = None
 
 
 def _check(data: StatusInput) -> None:
-    if not 1 <= data.grade <= 5:
-        raise BusinessException("학년을 다시 골라 주세요.", "INVALID_GRADE")
     if data.earned_credits is not None and not 0 <= data.earned_credits <= MAX_EARNED:
         raise BusinessException(
             f"지금까지 딴 학점은 0에서 {MAX_EARNED} 사이로 적어 주세요.", "INVALID_CREDITS"
@@ -56,6 +55,8 @@ def _check(data: StatusInput) -> None:
             raise BusinessException(
                 f"{label}은 0에서 {MAX_SEMESTER_CREDITS} 사이로 적어 주세요.", "INVALID_CREDITS"
             )
+    if data.max_credits is not None and not 1 <= data.max_credits <= MAX_CREDITS_LIMIT:
+        raise BusinessException("이번 학기 최대 학점을 다시 골라 주세요.", "INVALID_CREDITS")
     if data.prev_allowed_credits == 0:
         raise BusinessException("직전 학기 최대 수강 학점을 다시 골라 주세요.", "INVALID_CREDITS")
     if (
@@ -70,26 +71,18 @@ def _check(data: StatusInput) -> None:
 
 
 async def save_status(db: AsyncSession, user: User, data: StatusInput) -> SemesterStatus:
+    """학점 정보를 저장한다. 학년과 졸업·수료 신청은 내 정보(프로필)에만 있다."""
     _check(data)
     semester = semester_number(*target_semester())
     status = await db.get(SemesterStatus, (user.id, semester))
     if status is None:
-        status = SemesterStatus(user_id=user.id, semester=semester, grade=data.grade)
+        status = SemesterStatus(user_id=user.id, semester=semester)
         db.add(status)
-    status.grade = data.grade
-    status.is_graduate = data.is_graduate
     status.earned_credits = data.earned_credits
     status.prev_earned_credits = data.prev_earned_credits
     status.prev_allowed_credits = data.prev_allowed_credits
-
-    # 내 정보의 학년도 맞춘다. 마일리지 총량을 직접 고친 적이 없으면 새 학년 기준으로 다시 계산한다
-    profile = user.profile
-    if profile is not None and profile.grade != data.grade:
-        profile.grade = data.grade
-        if not profile.mileage_budget_edited:
-            rule = await find_budget(db, profile.department_id, profile.admission_year, data.grade)
-            if rule is not None and rule.budget is not None:
-                profile.mileage_budget = rule.budget
+    if data.max_credits is not None:
+        status.max_credits = data.max_credits
     await db.flush()
     return status
 
